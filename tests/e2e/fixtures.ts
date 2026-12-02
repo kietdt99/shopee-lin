@@ -42,8 +42,11 @@ type MockSeed = {
   paymentSettings?: MockPaymentSettings
   responseDelays?: Record<string, number>
   failRpc?: string[]
+  failOrderInsert?: boolean
+  failBillingCycleInsert?: boolean
   signedUrlFailures?: Record<string, number>
   emptySignedUrls?: string[]
+  signedQrImages?: Record<string, Uint8Array>
 }
 
 const userIds: Record<TestRole, string> = {
@@ -109,6 +112,7 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
     failedRpcs: new Set(seed.failRpc ?? []),
     signedUrlFailures: new Map(Object.entries(seed.signedUrlFailures ?? [])),
     emptySignedUrls: new Set(seed.emptySignedUrls ?? []),
+    signedQrImages: new Map(Object.entries(seed.signedQrImages ?? [])),
   }
   let nextId = 1
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
@@ -168,9 +172,17 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
             : sortedOrders
         }
         if (method === 'POST') {
+          if (seed.failOrderInsert) {
+            await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Mock order insert failure' } })
+            return
+          }
           const order = { id: newId(), status: 'unpaid', ...body } as MockOrder
           state.orders.push(order)
-          await route.fulfill({ status: 201 })
+          await route.fulfill({
+            status: 201,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'content-range': '0-0/1' },
+            json: order,
+          })
           return
         }
         if (method === 'DELETE') {
@@ -185,6 +197,10 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
           const cycle = label ? state.cycles.find((item) => item.label === label) : undefined
           data = label ? cycle ?? null : [...state.cycles].sort((a, b) => b.starts_on.localeCompare(a.starts_on))
         } else if (method === 'POST') {
+          if (seed.failBillingCycleInsert) {
+            await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Mock billing cycle insert failure' } })
+            return
+          }
           const cycle = { id: newId(), status: 'open', opening_balance: 0, ...body } as MockCycle
           state.cycles.push(cycle)
           await route.fulfill({
@@ -250,12 +266,20 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
         return
       }
       if (method === 'GET' && parts[3] === 'sign' && parts[4] === 'payment-qr') {
+        const objectPath = decodeURIComponent(parts.slice(5).join('/'))
+        const image = state.signedQrImages.get(objectPath)
+        if (image) {
+          await route.fulfill({ status: 200, contentType: 'image/png', body: image })
+          return
+        }
         await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="white"/><path d="M20 20h280v280H20z" fill="none" stroke="#ee4d2d" stroke-width="8"/></svg>' })
         return
       }
       if (method === 'POST' && parts[3] === 'payment-qr') {
         const objectPath = decodeURIComponent(parts.slice(4).join('/'))
         state.storageObjects.add(objectPath)
+        const uploadedImage = request.postDataBuffer()
+        if (uploadedImage?.byteLength) state.signedQrImages.set(objectPath, uploadedImage)
         await route.fulfill({ status: 200, json: { Key: `payment-qr/${objectPath}` } })
         return
       }

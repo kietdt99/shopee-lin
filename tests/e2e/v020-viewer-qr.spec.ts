@@ -1,4 +1,5 @@
 import { expect, mockSupabase, signIn, test, type MockInstallmentSummary } from './fixtures'
+import { createQrPng, createQrPngWithTransferNote, payloadWithNoTransferNote } from './qr-image-fixtures'
 
 const planFixtures: MockInstallmentSummary[] = [
   { id: 'plan-amber-01', name: 'Khoản màu hổ phách', total_amount: 3_600_000, total_paid: 1_800_000, payment_qr_image_path: 'viewer/qr-amber.png' },
@@ -67,6 +68,43 @@ test('Viewer gets compact detail navigation and each eligible plan opens its own
   const missingQrCard = page.locator('.installment-block').filter({ has: page.getByText('Khoản màu tím', { exact: true }) })
   await expect(missingQrCard.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
   await expect(missingQrCard.getByRole('button', { name: /Thanh Toán/ })).toHaveCount(0)
+})
+
+test('Viewer decodes distinct transfer notes from each plan QR in overview, details, and its payment dialog', async ({ page }) => {
+  const noteA = 'be Lin tra gop s25u'
+  const noteB = 'different plan QR note 02'
+  const pathA = 'viewer/projector-plan-qr.png'
+  const pathB = 'viewer/camera-plan-qr.png'
+  const imageA = await createQrPngWithTransferNote(noteA)
+  const imageB = await createQrPngWithTransferNote(noteB)
+  await mockSupabase(page, 'viewer', {
+    installmentSummary: [
+      { id: 'plan-projector-01', name: 'Projector Plan', total_amount: 4_000_000, total_paid: 2_000_000, payment_qr_image_path: pathA },
+      { id: 'plan-camera-02', name: 'Camera Plan', total_amount: 3_000_000, total_paid: 1_000_000, payment_qr_image_path: pathB },
+    ],
+    signedQrImages: { [pathA]: imageA, [pathB]: imageB },
+  })
+  await signIn(page, 'viewer')
+
+  const projectorSummary = page.locator('.v020-debt-card').filter({ hasText: 'Projector Plan' })
+  const cameraSummary = page.locator('.v020-debt-card').filter({ hasText: 'Camera Plan' })
+  await expect(projectorSummary.locator('.v020-debt-card__support')).toContainText(noteA)
+  await expect(projectorSummary.locator('.v020-debt-card__support')).not.toContainText(noteB)
+  await expect(cameraSummary.locator('.v020-debt-card__support')).toContainText(noteB)
+  await expect(cameraSummary.locator('.v020-debt-card__support')).not.toContainText(noteA)
+  await expect(page.getByText(/TPBank|0389 2649 401/)).toHaveCount(0)
+
+  await page.getByText('Xem chi tiết').click()
+  await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trả Góp' }).click()
+  const projectorCard = page.locator('.installment-block').filter({ hasText: 'Projector Plan' })
+  const cameraCard = page.locator('.installment-block').filter({ hasText: 'Camera Plan' })
+  await expect(projectorCard.locator('.installment-qr-transfer-note')).toContainText(noteA)
+  await expect(cameraCard.locator('.installment-qr-transfer-note')).toContainText(noteB)
+
+  await projectorCard.getByRole('button', { name: /Thanh Toán · QR/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Projector Plan' })
+  await expect(dialog).toContainText(noteA)
+  await expect(dialog).not.toContainText(noteB)
 })
 
 test('Viewer missing plan QR has an explicit unavailable dialog state', async ({ page }) => {
@@ -175,6 +213,10 @@ test('Admin assigns a QR to the selected plan and failed save keeps the active Q
       { ...planFixtures[0], payment_qr_image_path: 'admin/plan-amber-current.png' },
       { ...planFixtures[1], payment_qr_image_path: initialPath },
     ],
+    signedQrImages: {
+      'admin/plan-amber-current.png': await createQrPngWithTransferNote('amber plan current note'),
+      [initialPath]: await createQrPngWithTransferNote('cobalt plan current note'),
+    },
     failRpc: ['update_installment_plan_qr'],
   })
   await signIn(page, 'admin')
@@ -183,22 +225,15 @@ test('Admin assigns a QR to the selected plan and failed save keeps the active Q
   const selectedCard = page.locator('.installment-qr-admin-card').filter({ hasText: 'Khoản màu lam' })
   await expect(selectedCard.getByText('Số tiền theo QR')).toBeVisible()
   await expect(selectedCard.getByText('1.800.000 ₫')).toBeVisible()
-  await expect(selectedCard.getByText(/Nội dung chuyển khoản/)).toHaveCount(0)
+  await expect(selectedCard.locator('.installment-qr-transfer-note')).toContainText('cobalt plan current note')
   await expect(selectedCard.getByRole('textbox')).toHaveCount(0)
   await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /plan-cobalt-current\.png/)
 
-  const pngDataUrl = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 128
-    canvas.height = 128
-    const context = canvas.getContext('2d')!
-    context.fillStyle = '#ee4d2d'
-    context.fillRect(0, 0, 128, 128)
-    return canvas.toDataURL('image/png')
-  })
-  const file = { name: 'plan-specific-qr.png', mimeType: 'image/png', buffer: Buffer.from(pngDataUrl.split(',')[1], 'base64') }
+  const replacementNote = 'replacement QR note 2030'
+  const file = { name: 'plan-specific-qr.png', mimeType: 'image/png', buffer: await createQrPngWithTransferNote(replacementNote) }
   await selectedCard.getByLabel('Ảnh QR cho Khoản màu lam').setInputFiles(file)
   await expect(selectedCard.getByText('Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.')).toBeVisible()
+  await expect(selectedCard.locator('.installment-qr-transfer-note')).toContainText(replacementNote)
   await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
 
   await expect(selectedCard.getByRole('alert')).toHaveText('Không lưu được QR cho khoản này. Hãy thử lại.')
@@ -210,5 +245,45 @@ test('Admin assigns a QR to the selected plan and failed save keeps the active Q
   mock.failedRpcs.delete('update_installment_plan_qr')
   await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
   await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /^blob:/)
+  await expect(selectedCard.locator('.installment-qr-transfer-note')).toContainText(replacementNote)
   expect(mock.installmentSummary.find((plan) => plan.id === 'plan-cobalt-02')?.payment_qr_image_path).toMatch(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/)
+})
+
+test('Admin rejects unreadable and no-note QR replacements without uploading or changing the configured path', async ({ page }) => {
+  const currentPath = 'admin/current-plan-qr.png'
+  const plan: MockInstallmentSummary = { id: 'plan-current-qr', name: 'Projector Plan', total_amount: 4_000_000, total_paid: 1_000_000, payment_qr_image_path: currentPath }
+  const mock = await mockSupabase(page, 'admin', {
+    installmentSummary: [plan],
+    signedQrImages: { [currentPath]: await createQrPngWithTransferNote('current QR note stays') },
+  })
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
+  const planSettings = page.locator('.installment-qr-admin-card').filter({ hasText: 'Projector Plan' })
+  await expect(planSettings.locator('.installment-qr-transfer-note')).toContainText('current QR note stays')
+  const upload = planSettings.getByLabel('Ảnh QR cho Projector Plan')
+
+  await upload.setInputFiles({ name: 'qr-without-transfer-note.png', mimeType: 'image/png', buffer: await createQrPng(payloadWithNoTransferNote) })
+  await expect(planSettings.getByRole('alert')).toContainText('QR không có nội dung chuyển khoản')
+  await expect(planSettings.getByRole('alert')).toContainText('Ảnh QR hiện tại vẫn được giữ nguyên.')
+  await expect(planSettings.getByRole('button', { name: 'Lưu QR Cho Khoản Này' })).toBeDisabled()
+  expect(mock.requests.some((request) => request.method === 'POST' && request.path.includes('/object/payment-qr/'))).toBe(false)
+  expect(mock.requests.some((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')).toBe(false)
+  expect(mock.installmentSummary.find((item) => item.id === plan.id)?.payment_qr_image_path).toBe(currentPath)
+
+  const unreadableDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png')
+  })
+  await upload.setInputFiles({ name: 'unreadable-image.png', mimeType: 'image/png', buffer: Buffer.from(unreadableDataUrl.split(',')[1], 'base64') })
+  await expect(planSettings.getByRole('alert')).toContainText('Không đọc được nội dung chuyển khoản từ QR.')
+  await expect(planSettings.getByRole('alert')).toContainText('Ảnh QR hiện tại vẫn được giữ nguyên.')
+  await expect(planSettings.getByRole('button', { name: 'Lưu QR Cho Khoản Này' })).toBeDisabled()
+  expect(mock.requests.some((request) => request.method === 'POST' && request.path.includes('/object/payment-qr/'))).toBe(false)
+  expect(mock.requests.some((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')).toBe(false)
+  expect(mock.installmentSummary.find((item) => item.id === plan.id)?.payment_qr_image_path).toBe(currentPath)
 })

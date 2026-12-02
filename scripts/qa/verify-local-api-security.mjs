@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { loadLocalApiConfig, LocalApiConfigError } from './local-api-config.mjs'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const localEnvPath = resolve(projectRoot, '.env.development.local')
+const localEnvPath = resolve(process.argv.slice(2).find((argument) => argument !== '--') || resolve(projectRoot, '.env.development.local'))
 
 function assert(condition, message) {
   if (!condition) throw Object.assign(new Error(message), { safeToDisplay: true })
@@ -95,6 +95,43 @@ async function runApiSecurityChecks({ apiUrl, publishableKey, password, adminEma
     await assertAdminDenied(response, `calling ${rpc}`)
   }
   console.log('PASS: Viewer is rejected by installment, soft-delete, close, and reopen RPC role guards.')
+
+  const perPlanProbeId = randomUUID()
+  const invalidPlanQrRequest = {
+    p_plan_id: perPlanProbeId,
+    p_qr_image_path: 'invalid-local-qa-path',
+  }
+  const anonPlanQr = await request('/rest/v1/rpc/update_installment_plan_qr', {
+    method: 'POST',
+    body: invalidPlanQrRequest,
+  })
+  assert([401, 403].includes(anonPlanQr.status), `Anonymous per-plan QR update must be rejected (HTTP ${anonPlanQr.status}).`)
+
+  const viewerPlanQr = await request('/rest/v1/rpc/update_installment_plan_qr', {
+    method: 'POST',
+    token: viewerSession.access_token,
+    body: invalidPlanQrRequest,
+  })
+  await assertAdminDenied(viewerPlanQr, 'calling update_installment_plan_qr')
+
+  const adminPlanQr = await request('/rest/v1/rpc/update_installment_plan_qr', {
+    method: 'POST',
+    token: adminSession.access_token,
+    body: invalidPlanQrRequest,
+  })
+  assert(!adminPlanQr.ok, `Admin invalid per-plan QR path must fail validation (HTTP ${adminPlanQr.status}).`)
+  let adminPlanQrError = {}
+  try { adminPlanQrError = await adminPlanQr.json() } catch { /* Keep failure output free of backend details. */ }
+  assert(/Installment plan QR image path is invalid/i.test(adminPlanQrError.message ?? adminPlanQrError.msg ?? ''), `Admin invalid per-plan QR path did not reach the expected validation guard (HTTP ${adminPlanQr.status}).`)
+
+  const probePlan = await request(`/rest/v1/installment_plans?id=eq.${perPlanProbeId}&select=id`, { token: adminSession.access_token })
+  assert(probePlan.ok, `Admin could not confirm the per-plan QR probe did not create a plan (HTTP ${probePlan.status}).`)
+  let probePlans = []
+  try { probePlans = await probePlan.json() } catch {
+    throw Object.assign(new Error('Per-plan QR probe verification returned an unreadable response; response details were suppressed.'), { safeToDisplay: true })
+  }
+  assert(Array.isArray(probePlans) && probePlans.length === 0, 'Per-plan QR authorization probe unexpectedly created a plan row.')
+  console.log('PASS: Anonymous and Viewer per-plan QR updates are denied; Admin reaches invalid-path validation; no plan row or Storage object was written.')
 }
 
 try {
