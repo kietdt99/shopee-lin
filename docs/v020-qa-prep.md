@@ -23,9 +23,9 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 | Multiple plans, isolated mapping | Two plans with distinct IDs, names, balances and QR paths | Render one card per plan in installment details; each card shows only its own balance and opens only the QR bound to that plan record/ID. Never use model/display-name matching. |
 | Missing plan QR | Plan exists but has no associated QR | Show explicit QR-unavailable state; no substitute QR or aggregate balance. |
 | Duplicate QR assignment | Attempt to attach one QR path to two plans | Database rejects the duplicate assignment; existing plan-to-QR associations remain unchanged. |
-| Positive balance at fixed amount | Remaining `1,800,000` | QR action is available; show fixed “Số tiền theo QR: 1.800.000 đ” separately from “Còn lại: 1.800.000 đ”. Do not show a decoded/external note line by default. |
-| Positive balance below fixed amount | Remaining `1,799,999` | QR action remains available at fixed `1,800,000` VND. Display both values clearly; note factually that transfer can exceed displayed remaining by `1` VND. Preserve the original image; do not imply automatic excess reconciliation or show a hardcoded S25U note. |
-| Positive minimal remainder | Remaining `1` | QR action remains available at fixed `1,800,000` VND; show fixed amount and balance separately with a neutral excess explanation. No automatic overpayment reconciliation is implied. |
+| Positive balance at fixed amount | Remaining `1,800,000` | QR action is available; show fixed “Số tiền theo QR: 1.800.000 đ” separately from “Còn lại: 1.800.000 đ”. No overage warning because the amounts are equal. Do not show a decoded/external note line by default. |
+| Positive balance below fixed amount | Remaining `1,799,999` | QR action remains available at fixed `1,800,000` VND. Before QR handoff/transfer, show a clear Viewer warning and both values; state that the fixed QR amount exceeds remaining by `1` VND and ask the Viewer to check the transfer amount. Preserve the original image; do not imply automatic excess reconciliation or show a hardcoded S25U note. |
+| Positive minimal remainder | Remaining `1` | QR action remains available at fixed `1,800,000` VND; before QR handoff/transfer, show the warning and both amounts. The existing RPC still rejects recording a contribution above remaining; the app does not automatically reconcile or credit excess. |
 | Fully contributed | Remaining `0` | “Đã góp đủ”/localized equivalent and no QR action. |
 | Missing plan QR | Plan exists but no associated QR is configured | Explicit unavailable state and no payment-ready CTA. |
 | Admin replacement | Sole Admin replaces a plan's QR | Admin upload/publish takes effect immediately for that plan; ensure image association does not change other plans. No second-Admin approval, pending revision, or reviewer flow. |
@@ -53,7 +53,7 @@ For a valid Shopee QR and one or more configured installment plan QR fixtures wi
 | 1366 × 768 | Shopee summary and per-plan cards form a balanced layout; details do not crowd balances. |
 | 2560 × 1440 | Content retains a readable max-width and does not stretch into an impractical line length |
 
-Repeat first-viewport checks after loading settles, not only against mocked skeletons. Test 1,799,999, 1, zero, missing-plan, ambiguous mapping, and missing QR separately. At `1,799,999` and `1`, confirm the fixed `1,800,000` QR remains available and both values are visible; at zero, no QR action appears. Use the exact project viewport and portrait/landscape QR fixtures to check aspect-ratio preservation.
+Repeat first-viewport checks after loading settles, not only against mocked skeletons. Test 1,800,000, 1,799,999, 1, zero, missing-plan, ambiguous mapping, and missing QR separately. At `1,799,999` and `1`, confirm the fixed `1,800,000` QR remains available, both values and the pre-handoff overage warning are visible; at exactly `1,800,000` no overage warning appears; at zero, no QR action appears. Confirm the contribution RPC still rejects an amount above remaining. Use the exact project viewport and portrait/landscape QR fixtures to check aspect-ratio preservation.
 
 ### Same-phone QR and fallback checks
 
