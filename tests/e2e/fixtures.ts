@@ -27,7 +27,7 @@ type MockPayment = { id: string; paid_at: string; amount: number; note: string |
 type MockAllocation = { payment_id: string; order_id: string; amount: number }
 type MockClosing = { billing_cycle_id: string; opening_balance: number; purchase_total: number; payment_total: number; adjustment_total: number; closing_balance: number; next_opening_before: number | null }
 type MockLedgerEntry = { id: string; billing_cycle_id: string; entry_date: string; kind: string; amount: number; description: string }
-type MockInstallmentSummary = { id: string; name: string; total_amount: number; total_paid: number }
+export type MockInstallmentSummary = { id: string; name: string; total_amount: number; total_paid: number; payment_qr_image_path?: string | null }
 type MockInstallmentPayment = { id: string; plan_id: string; paid_at: string; amount: number; note: string | null }
 type MockPaymentSettings = { singleton: true; note: string; qr_image_path: string | null; installment_qr_image_path?: string | null; updated_at: string; updated_by: string | null }
 type MockSeed = {
@@ -41,6 +41,9 @@ type MockSeed = {
   installmentPayments?: MockInstallmentPayment[]
   paymentSettings?: MockPaymentSettings
   responseDelays?: Record<string, number>
+  failRpc?: string[]
+  signedUrlFailures?: Record<string, number>
+  emptySignedUrls?: string[]
 }
 
 const userIds: Record<TestRole, string> = {
@@ -103,6 +106,9 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
     },
     storageObjects: new Set<string>(),
     requests: [] as { method: string; path: string; query: string; body: any }[],
+    failedRpcs: new Set(seed.failRpc ?? []),
+    signedUrlFailures: new Map(Object.entries(seed.signedUrlFailures ?? [])),
+    emptySignedUrls: new Set(seed.emptySignedUrls ?? []),
   }
   let nextId = 1
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
@@ -234,7 +240,13 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
       const parts = url.pathname.split('/').filter(Boolean)
       if (method === 'POST' && parts[3] === 'sign' && parts[4] === 'payment-qr') {
         const objectPath = decodeURIComponent(parts.slice(5).join('/'))
-        await route.fulfill({ status: 200, json: { signedURL: `/object/sign/payment-qr/${objectPath}?token=mock` } })
+        const failuresRemaining = state.signedUrlFailures.get(objectPath) ?? 0
+        if (failuresRemaining > 0) {
+          state.signedUrlFailures.set(objectPath, failuresRemaining - 1)
+          await route.fulfill({ status: 400, json: { message: 'Mock signed URL failure' } })
+          return
+        }
+        await route.fulfill({ status: 200, json: state.emptySignedUrls.has(objectPath) ? {} : { signedURL: `/object/sign/payment-qr/${objectPath}?token=mock` } })
         return
       }
       if (method === 'GET' && parts[3] === 'sign' && parts[4] === 'payment-qr') {

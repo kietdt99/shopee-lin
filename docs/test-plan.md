@@ -172,6 +172,16 @@ The local API check above is evidence for the named local operations only. Produ
 
 ## Installments
 
+### v0.2.0 Viewer and per-plan QR mocked coverage
+
+- [x] Viewer Overview keeps compact navigation and exposes Orders, Installments, and Reports through **Xem chi tiết**; Admin-only navigation remains absent for Viewer.
+- [x] Mocked Viewer plans use unrelated names and stable IDs. Each positive-balance plan opens the QR object mapped to that plan ID; fixed QR amount **1,800,000 VND** is shown separately from remaining balance at 1,800,000, 1,799,999, and 1 VND. The app warns and states it will not auto-reconcile the difference only when remaining is positive and less than 1,800,000; no warning appears at 1,800,000 or zero. A zero-balance plan has no payment action.
+- [x] Missing plan QR is called out in Overview and Installments; the Viewer cannot launch a QR dialog without a configured image.
+- [x] Configured QR paths with transient/persistent Storage signing errors and a malformed success response without a signed URL remain distinct from missing QR. Retry requests a new signed URL, a successful retry renders the right image, and failed retries retain a clear error/retry state.
+- [x] Mocked Admin upload binds the RPC request to the selected plan ID, previews before save, verifies a failed save leaves the active path unchanged, then retries and verifies immediate update.
+- [x] Responsive checks cover 320×568, 390×844, and desktop; keyboard checks cover close-button focus, focus wrapping, Escape close and focus restoration. Reduced-motion is emulated and transition duration is asserted. The focused suite ran 18 cases (6 each on Chrome desktop, Chrome mobile 390, and Chrome mobile 320) with zero failures.
+
+These Playwright cases intercept Supabase Auth, PostgREST, RPC, and Storage. They prove client rendering, interaction and request mapping only. They do **not** prove RLS/role enforcement, storage policies, database persistence, upload behavior against Supabase, or that a bank app/device can scan the actual QR. Keep those in local-live and physical-device QA.
 - [ ] No-plan state is readable and Admin sees the create action while Viewer is read-only.
 - [ ] Admin creates an installment plan with a positive whole-VND total and adds one or more dated contributions.
 - [ ] Progress, paid total, remaining total, and payment history match the inserted contributions.

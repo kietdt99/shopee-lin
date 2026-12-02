@@ -1,0 +1,214 @@
+import { expect, mockSupabase, signIn, test, type MockInstallmentSummary } from './fixtures'
+
+const planFixtures: MockInstallmentSummary[] = [
+  { id: 'plan-amber-01', name: 'Khoản màu hổ phách', total_amount: 3_600_000, total_paid: 1_800_000, payment_qr_image_path: 'viewer/qr-amber.png' },
+  { id: 'plan-cobalt-02', name: 'Khoản màu lam', total_amount: 3_599_999, total_paid: 1_800_000, payment_qr_image_path: 'viewer/qr-cobalt.png' },
+  { id: 'plan-jade-03', name: 'Khoản màu ngọc', total_amount: 1, total_paid: 0, payment_qr_image_path: 'viewer/qr-jade.png' },
+  { id: 'plan-ivory-04', name: 'Khoản màu ngà', total_amount: 1_000_000, total_paid: 1_000_000, payment_qr_image_path: 'viewer/qr-paid.png' },
+  { id: 'plan-violet-05', name: 'Khoản màu tím', total_amount: 1_800_000, total_paid: 0, payment_qr_image_path: null },
+]
+const overageWarning = 'Số tiền QR cố định 1.800.000 ₫ cao hơn số còn lại'
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://img.vietqr.io/**', (route) => route.abort())
+  await page.goto('/')
+})
+
+test('Viewer gets compact detail navigation and each eligible plan opens its own QR and fixed amount', async ({ page }) => {
+  await mockSupabase(page, 'viewer', { installmentSummary: planFixtures })
+  await signIn(page, 'viewer')
+
+  await expect(page.getByRole('heading', { name: 'Dư nợ Shopee' })).toBeVisible()
+  await expect(page.getByText('Còn trả góp · Khoản màu hổ phách')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tài Khoản' })).toHaveCount(0)
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  await expect(navigation.getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu hổ phách' }).locator('.installment-qr-overage-warning')).toHaveCount(0)
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu lam' }).locator('.v020-debt-card__support')).toContainText(overageWarning)
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu ngọc' }).locator('.v020-debt-card__support')).toContainText('không tự đối soát phần chênh lệch')
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu ngà' }).locator('.installment-qr-overage-warning')).toHaveCount(0)
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng' })).toBeHidden()
+  await page.getByText('Xem chi tiết').click()
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Trả Góp' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Báo Cáo' })).toBeVisible()
+  await navigation.getByRole('button', { name: 'Trả Góp' }).click()
+  const installmentList = page.locator('.installment-block')
+  await expect(installmentList.filter({ hasText: 'Khoản màu hổ phách' }).locator('.installment-qr-overage-warning')).toHaveCount(0)
+  await expect(installmentList.filter({ hasText: 'Khoản màu lam' }).locator('.installment-qr-overage-warning')).toContainText(overageWarning)
+  await expect(installmentList.filter({ hasText: 'Khoản màu ngọc' }).locator('.installment-qr-overage-warning')).toContainText('không tự đối soát phần chênh lệch')
+  await expect(installmentList.filter({ hasText: 'Khoản màu ngà' }).locator('.installment-qr-overage-warning')).toHaveCount(0)
+
+  const cases = [
+    { id: 'plan-amber-01', name: 'Khoản màu hổ phách', remaining: '1.800.000 ₫', qr: 'qr-amber.png' },
+    { id: 'plan-cobalt-02', name: 'Khoản màu lam', remaining: '1.799.999 ₫', qr: 'qr-cobalt.png' },
+    { id: 'plan-jade-03', name: 'Khoản màu ngọc', remaining: '1 ₫', qr: 'qr-jade.png' },
+  ]
+  for (const item of cases) {
+    const card = page.locator('.installment-block').filter({ has: page.getByText(item.name, { exact: true }) })
+    await expect(card.locator('.installment-row > strong')).toContainText(item.remaining.replace(' ₫', ''))
+    await card.getByRole('button', { name: /Thanh Toán · QR/ }).click()
+    const dialog = page.getByRole('dialog', { name: `Thanh Toán · ${item.name}` })
+    await expect(dialog.getByRole('img', { name: `Ảnh QR thanh toán ${item.name}` })).toHaveAttribute('src', new RegExp(item.qr))
+    const remainingRow = dialog.locator('.v020-qr-dialog__detail').filter({ hasText: 'Còn lại của khoản này' })
+    const fixedAmountRow = dialog.locator('.v020-qr-dialog__detail').filter({ hasText: 'Số tiền theo QR (cố định)' })
+    await expect(remainingRow.getByRole('definition')).toHaveText(item.remaining)
+    await expect(fixedAmountRow.getByRole('definition')).toHaveText('1.800.000 ₫')
+    const dialogWarning = dialog.locator('.v020-qr-dialog__warning')
+    if (item.id === 'plan-amber-01') await expect(dialogWarning).toHaveCount(0)
+    else await expect(dialogWarning).toContainText(overageWarning)
+    await expect(dialog.getByRole('button', { name: 'Tải ảnh QR' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Đóng' }).click()
+  }
+
+  const paidCard = page.locator('.installment-block').filter({ has: page.getByText('Khoản màu ngà', { exact: true }) })
+  await expect(paidCard.getByText('Đã góp đủ.')).toBeVisible()
+  await expect(paidCard.getByRole('button', { name: /Thanh Toán/ })).toHaveCount(0)
+  const missingQrCard = page.locator('.installment-block').filter({ has: page.getByText('Khoản màu tím', { exact: true }) })
+  await expect(missingQrCard.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
+  await expect(missingQrCard.getByRole('button', { name: /Thanh Toán/ })).toHaveCount(0)
+})
+
+test('Viewer missing plan QR has an explicit unavailable dialog state', async ({ page }) => {
+  await mockSupabase(page, 'viewer', {
+    installmentSummary: [{ id: 'plan-unconfigured', name: 'Khoản chưa cài QR', total_amount: 50_000, total_paid: 0, payment_qr_image_path: null }],
+  })
+  await signIn(page, 'viewer')
+  const card = page.locator('.v020-debt-card').filter({ hasText: 'Khoản chưa cài QR' })
+  await expect(card.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Thanh Toán' })).toHaveCount(0)
+  await page.getByText('Xem chi tiết').click()
+  await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trả Góp' }).click()
+  await expect(page.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Thanh Toán · QR/ })).toHaveCount(0)
+})
+
+test('configured QR signed-URL failures are retriable and never misreported as missing', async ({ page }) => {
+  const transientPath = 'viewer/qr-transient.png'
+  const persistentPath = 'viewer/qr-persistent-failure.png'
+  const emptyPath = 'viewer/qr-empty-url.png'
+  const mock = await mockSupabase(page, 'viewer', {
+    installmentSummary: [
+      { id: 'plan-transient', name: 'Khoản cần thử lại', total_amount: 3_000_000, total_paid: 1_000_000, payment_qr_image_path: transientPath },
+      { id: 'plan-persistent', name: 'Khoản lỗi liên tục', total_amount: 3_000_000, total_paid: 1_000_000, payment_qr_image_path: persistentPath },
+      { id: 'plan-empty-url', name: 'Khoản URL rỗng', total_amount: 3_000_000, total_paid: 1_000_000, payment_qr_image_path: emptyPath },
+    ],
+    signedUrlFailures: { [transientPath]: 1, [persistentPath]: 10 },
+    emptySignedUrls: [emptyPath],
+  })
+  await signIn(page, 'viewer')
+
+  const transientCard = page.locator('.v020-debt-card').filter({ hasText: 'Khoản cần thử lại' })
+  await expect(transientCard.getByText(/QR đã được thiết lập nhưng hiện chưa tải được/)).toBeVisible()
+  await expect(transientCard.getByText('Admin chưa thiết lập QR cho khoản này.')).toHaveCount(0)
+  const countSignRequests = (path: string) => mock.requests.filter((request) => request.method === 'POST' && request.path === `/storage/v1/object/sign/payment-qr/${path}`).length
+  expect(countSignRequests(transientPath)).toBe(1)
+  await transientCard.getByRole('button', { name: 'Thử tải lại QR' }).click()
+  await expect.poll(() => countSignRequests(transientPath)).toBe(2)
+  const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Khoản cần thử lại' })
+  await expect(dialog.getByRole('img', { name: 'Ảnh QR thanh toán Khoản cần thử lại' })).toHaveAttribute('src', /qr-transient\.png/)
+  await expect(dialog.getByText('Khoản này chưa có ảnh QR thanh toán.')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Đóng' }).click()
+
+  for (const [name, path] of [['Khoản lỗi liên tục', persistentPath], ['Khoản URL rỗng', emptyPath]] as const) {
+    const card = page.locator('.v020-debt-card').filter({ hasText: name })
+    await expect(card.getByText(/QR đã được thiết lập nhưng hiện chưa tải được/)).toBeVisible()
+    await expect(card.getByText('Admin chưa thiết lập QR cho khoản này.')).toHaveCount(0)
+    const beforeRetry = countSignRequests(path)
+    await card.getByRole('button', { name: 'Thử tải lại QR' }).click()
+    await expect.poll(() => countSignRequests(path)).toBe(beforeRetry + 1)
+    const retryDialog = page.getByRole('dialog', { name: `Thanh Toán · ${name}` })
+    await expect(retryDialog.getByRole('alert')).toContainText('QR đã được cấu hình')
+    await expect(retryDialog.getByText('Khoản này chưa có ảnh QR thanh toán.')).toHaveCount(0)
+    await expect(retryDialog.getByRole('button', { name: 'Thử tải lại' })).toBeVisible()
+    const beforeDialogRetry = countSignRequests(path)
+    await retryDialog.getByRole('button', { name: 'Thử tải lại' }).click()
+    await expect.poll(() => countSignRequests(path)).toBe(beforeDialogRetry + 1)
+    await expect(retryDialog.locator('.v020-qr-dialog__note')).toContainText('Không lấy được ảnh QR mới')
+    await expect(retryDialog.getByText('Khoản này chưa có ảnh QR thanh toán.')).toHaveCount(0)
+    await expect(retryDialog.getByRole('button', { name: 'Thử tải lại' })).toBeVisible()
+    await retryDialog.getByRole('button', { name: 'Đóng' }).click()
+  }
+})
+
+test('Viewer QR dialog supports keyboard focus, Escape restore, and reduced motion', async ({ page }) => {
+  await mockSupabase(page, 'viewer', { installmentSummary: [planFixtures[0]] })
+  await signIn(page, 'viewer')
+  const card = page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu hổ phách' })
+  const payButton = card.getByRole('button', { name: 'Thanh Toán' })
+  await payButton.focus()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await payButton.click()
+
+  const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Khoản màu hổ phách' })
+  const closeButton = dialog.getByRole('button', { name: 'Đóng' })
+  await expect(closeButton).toBeFocused()
+  await expect.poll(() => closeButton.evaluate((button) => Number.parseFloat(getComputedStyle(button).transitionDuration))).toBeLessThanOrEqual(0.00001)
+  await page.keyboard.press('Shift+Tab')
+  await expect(dialog.locator('.v020-qr-dialog__action').last()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(payButton).toBeFocused()
+})
+
+test('Viewer overview and QR fit 320x568, 390x844, and desktop without horizontal overflow', async ({ page, expectNoHorizontalOverflow }) => {
+  await mockSupabase(page, 'viewer', { installmentSummary: planFixtures })
+  await signIn(page, 'viewer')
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport)
+    await expectNoHorizontalOverflow()
+    const card = page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu hổ phách' })
+    await expect(card).toBeVisible()
+    await card.getByRole('button', { name: 'Thanh Toán' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Khoản màu hổ phách' })
+    await expect(dialog).toBeVisible()
+    await expectNoHorizontalOverflow()
+    await dialog.getByRole('button', { name: 'Đóng' }).click()
+  }
+})
+
+test('Admin assigns a QR to the selected plan and failed save keeps the active QR unchanged', async ({ page }) => {
+  const initialPath = 'admin/plan-cobalt-current.png'
+  const mock = await mockSupabase(page, 'admin', {
+    installmentSummary: [
+      { ...planFixtures[0], payment_qr_image_path: 'admin/plan-amber-current.png' },
+      { ...planFixtures[1], payment_qr_image_path: initialPath },
+    ],
+    failRpc: ['update_installment_plan_qr'],
+  })
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
+
+  const selectedCard = page.locator('.installment-qr-admin-card').filter({ hasText: 'Khoản màu lam' })
+  await expect(selectedCard.getByText('Số tiền theo QR')).toBeVisible()
+  await expect(selectedCard.getByText('1.800.000 ₫')).toBeVisible()
+  await expect(selectedCard.getByText(/Nội dung chuyển khoản/)).toHaveCount(0)
+  await expect(selectedCard.getByRole('textbox')).toHaveCount(0)
+  await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /plan-cobalt-current\.png/)
+
+  const pngDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128
+    canvas.height = 128
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#ee4d2d'
+    context.fillRect(0, 0, 128, 128)
+    return canvas.toDataURL('image/png')
+  })
+  const file = { name: 'plan-specific-qr.png', mimeType: 'image/png', buffer: Buffer.from(pngDataUrl.split(',')[1], 'base64') }
+  await selectedCard.getByLabel('Ảnh QR cho Khoản màu lam').setInputFiles(file)
+  await expect(selectedCard.getByText('Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.')).toBeVisible()
+  await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
+
+  await expect(selectedCard.getByRole('alert')).toHaveText('Không lưu được QR cho khoản này. Hãy thử lại.')
+  const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')
+  expect(update?.body).toEqual({ p_plan_id: 'plan-cobalt-02', p_qr_image_path: expect.stringMatching(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/) })
+  expect(mock.installmentSummary.find((plan) => plan.id === 'plan-cobalt-02')?.payment_qr_image_path).toBe(initialPath)
+  expect(mock.installmentSummary.find((plan) => plan.id === 'plan-amber-01')?.payment_qr_image_path).toBe('admin/plan-amber-current.png')
+
+  mock.failedRpcs.delete('update_installment_plan_qr')
+  await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
+  await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /00000000-0000-4000-8000-000000000001/)
+  expect(mock.installmentSummary.find((plan) => plan.id === 'plan-cobalt-02')?.payment_qr_image_path).toMatch(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/)
+})
