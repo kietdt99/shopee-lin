@@ -19,6 +19,7 @@ export type QrDialogShellProps = {
   imageMessage?: string
   onImageError?: () => void
   note?: string
+  warning?: string
   /** Caller-provided read-only label/value. The shell does not infer payment semantics. */
   detail?: { label: string; value: string }
   /** Multiple caller-provided values for cases such as balance vs fixed QR amount. */
@@ -42,6 +43,7 @@ export function QrDialogShell({
   imageMessage,
   onImageError,
   note,
+  warning,
   detail,
   details,
   downloadAction,
@@ -132,6 +134,7 @@ export function QrDialogShell({
             <dt>{item.label}</dt>
             <dd>{item.value}</dd>
           </dl>)}
+          {warning && <p className="v020-qr-dialog__warning" role="status">{warning}</p>}
           {note && <p className="v020-qr-dialog__note">{note}</p>}
 
           {(downloadAction || shareAction || retryAction || openImageAction) && (
