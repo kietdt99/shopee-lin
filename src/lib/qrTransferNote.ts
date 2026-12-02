@@ -1,6 +1,6 @@
 export type QrTransferNoteResult =
   | { status: 'found'; note: string }
-  | { status: 'missing' | 'unreadable'; note: '' }
+  | { status: 'missing' | 'unreadable' | 'ambiguous'; note: '' }
 
 type TlvField = { tag: string; value: Uint8Array; nextOffset: number }
 
@@ -20,6 +20,7 @@ function readTlvField(bytes: Uint8Array, offset: number): TlvField | null {
 export function parseQrTransferNote(payload: string): QrTransferNoteResult {
   const fields = new TextEncoder().encode(payload)
   let offset = 0
+  const notes: string[] = []
 
   while (offset < fields.length) {
     const field = readTlvField(fields, offset)
@@ -30,20 +31,22 @@ export function parseQrTransferNote(payload: string): QrTransferNoteResult {
     let nestedOffset = 0
     while (nestedOffset < field.value.length) {
       const nestedField = readTlvField(field.value, nestedOffset)
-      if (!nestedField) break
+      if (!nestedField) return { status: 'missing', note: '' }
       nestedOffset = nestedField.nextOffset
       if (nestedField.tag !== '08') continue
 
       try {
         const note = new TextDecoder('utf-8', { fatal: true }).decode(nestedField.value).trim()
-        if (note) return { status: 'found', note }
+        if (note) notes.push(note)
       } catch {
-        return { status: 'missing', note: '' }
+        return { status: 'unreadable', note: '' }
       }
     }
-    return { status: 'missing', note: '' }
   }
 
+  const uniqueNotes = [...new Set(notes)]
+  if (uniqueNotes.length > 1) return { status: 'ambiguous', note: '' }
+  if (uniqueNotes.length === 1) return { status: 'found', note: uniqueNotes[0] }
   return { status: 'missing', note: '' }
 }
 
@@ -71,7 +74,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     }
 
     const fullImageResult = tryDecode(0, 0, bitmap.width, bitmap.height)
-    if (fullImageResult.status === 'found') return fullImageResult
+    if (fullImageResult.status === 'found' || fullImageResult.status === 'ambiguous') return fullImageResult
 
     // Styled payment cards can surround a large QR with text and logos. Try a
     // centered square crop before declaring it unreadable; never read printed text.
@@ -80,7 +83,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     const centerY = bitmap.height * 0.52
     const cropY = Math.max(0, Math.min(bitmap.height - cropSide, centerY - cropSide / 2))
     const centeredResult = tryDecode(cropX, cropY, cropSide, cropSide)
-    if (centeredResult.status === 'found') return centeredResult
+    if (centeredResult.status === 'found' || centeredResult.status === 'ambiguous') return centeredResult
     let qrWithoutNoteFound = fullImageResult.status === 'missing' || centeredResult.status === 'missing'
 
     for (const ratio of [0.9, 0.8, 0.75, 0.7, 0.65]) {
@@ -89,7 +92,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
       for (const verticalCenterRatio of [0.5, 0.54]) {
         const y = Math.max(0, Math.min(bitmap.height - side, bitmap.height * verticalCenterRatio - side / 2))
         const cropResult = tryDecode(x, y, side, side)
-        if (cropResult.status === 'found') return cropResult
+        if (cropResult.status === 'found' || cropResult.status === 'ambiguous') return cropResult
         qrWithoutNoteFound ||= cropResult.status === 'missing'
       }
     }

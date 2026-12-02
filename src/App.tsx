@@ -19,12 +19,16 @@ type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: ''
 type InstallmentQrNoteState = QrTransferNoteResult | { status: 'loading'; note: '' }
 
 async function readQrTransferNoteFromUrl(url: string): Promise<InstallmentQrNoteState> {
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), 8000)
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal: controller.signal })
     if (!response.ok) return { status: 'unreadable', note: '' }
     return await decodeQrTransferNote(await response.blob())
   } catch {
     return { status: 'unreadable', note: '' }
+  } finally {
+    window.clearTimeout(timeoutId)
   }
 }
 
@@ -74,6 +78,7 @@ function installmentQrOverageWarning(remaining: number) {
 function qrTransferNoteLabel(state: InstallmentQrNoteState | undefined) {
   if (!state || state.status === 'loading') return 'Đang đọc nội dung chuyển khoản từ QR…'
   if (state.status === 'unreadable') return 'Không đọc được nội dung chuyển khoản trong QR.'
+  if (state.status === 'ambiguous') return 'QR có nhiều nội dung chuyển khoản khác nhau. Hãy chọn ảnh QR khác.'
   if (state.status === 'missing') return 'QR không có nội dung chuyển khoản.'
   return `Nội dung chuyển khoản: ${state.note}`
 }
@@ -244,13 +249,18 @@ export default function App() {
         const { data: signedQr, error: signedQrError } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
         const url = signedQrError ? '' : signedQr?.signedUrl
         if (!isValidInstallmentQrSignedUrl(url)) return { id: plan.id, qrState: { status: 'error', url: '' } as const, noteState: { status: 'unreadable', note: '' } as const }
-        return { id: plan.id, qrState: { status: 'ready', url } as const, noteState: await readQrTransferNoteFromUrl(url) }
+        return { id: plan.id, qrState: { status: 'ready', url } as const, noteUrl: url }
       } catch {
         return { id: plan.id, qrState: { status: 'error', url: '' } as const, noteState: { status: 'unreadable', note: '' } as const }
       }
     }))
     setInstallmentQrStates(Object.fromEntries(signedPlanQrEntries.map(({ id, qrState }) => [id, qrState])))
-    setInstallmentQrNotes(Object.fromEntries(signedPlanQrEntries.map(({ id, noteState }) => [id, noteState])))
+    setInstallmentQrNotes(Object.fromEntries(signedPlanQrEntries.map(({ id, noteState }) => [id, noteState ?? { status: 'loading', note: '' }])))
+    void Promise.all(signedPlanQrEntries.flatMap((entry) => entry.noteUrl
+      ? [readQrTransferNoteFromUrl(entry.noteUrl).then((noteState) => {
+          setInstallmentQrNotes((current) => ({ ...current, [entry.id]: noteState }))
+        })]
+      : []))
     setAccounts((accountResult.data ?? []) as Profile[])
     if (!orderResult.error && orderResult.data) setOrders(orderResult.data as Order[])
     setPayments((paymentResult.data ?? []) as Payment[])
@@ -1431,7 +1441,9 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
       setSelectedQrNote(decodedNote)
       return setError(decodedNote.status === 'missing'
         ? 'QR không có nội dung chuyển khoản có thể đọc được. Ảnh QR hiện tại vẫn được giữ nguyên.'
-        : 'Không đọc được nội dung chuyển khoản từ QR. Ảnh QR hiện tại vẫn được giữ nguyên.')
+        : decodedNote.status === 'ambiguous'
+          ? 'QR có nhiều nội dung chuyển khoản khác nhau. Hãy chọn ảnh QR khác. Ảnh QR hiện tại vẫn được giữ nguyên.'
+          : 'Không đọc được nội dung chuyển khoản từ QR. Ảnh QR hiện tại vẫn được giữ nguyên.')
     }
     setImageFile(file)
     setSelectedQrNote(decodedNote)
