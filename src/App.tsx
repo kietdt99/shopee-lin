@@ -1599,6 +1599,9 @@ function InstallmentQrDialog({ plan, imageUrl, transferNote, onRefreshImage, onC
     if (imageUrl) window.open(imageUrl, '_blank', 'noopener,noreferrer')
   }
   const shareSupported = supportsQrFileSharing()
+  const deviceHint = /Android/i.test(navigator.userAgent)
+    ? 'Trên Android, Tải ảnh QR lưu tệp trong Tệp của tôi > Tải xuống; ảnh có thể không hiện trong Bộ sưu tập. Chọn Chia sẻ ảnh QR để mở menu chia sẻ, rồi chọn Ảnh/Photos nếu máy có tùy chọn này. Nếu ứng dụng ngân hàng không hỗ trợ chọn ảnh QR, hãy mở ShopeeLin trên thiết bị khác để quét.'
+    : 'Trên điện thoại, Chia sẻ ảnh QR sẽ mở menu ứng dụng nhận ảnh nếu thiết bị hỗ trợ. Ứng dụng ngân hàng có thể không hỗ trợ chọn ảnh QR; khi đó hãy mở ShopeeLin trên thiết bị khác để quét.'
 
   return <QrDialogShell
     title={`Thanh Toán · ${plan?.name ?? 'Trả Góp'}`}
@@ -1607,7 +1610,7 @@ function InstallmentQrDialog({ plan, imageUrl, transferNote, onRefreshImage, onC
     imageAlt={`Ảnh QR thanh toán ${plan?.name ?? 'trả góp'}`}
     imageMessage={imageState === 'loading' ? 'Đang tải ảnh QR…' : imageState === 'error' ? qrConfigured ? 'QR đã được cấu hình nhưng hiện không lấy được ảnh. Hãy thử tải lại.' : 'Không tải được ảnh QR. Bạn có thể tải lại hoặc mở ảnh QR riêng.' : imageState === 'unavailable' ? 'Khoản này chưa có ảnh QR thanh toán.' : undefined}
     onImageError={() => setImageState('error')}
-    deviceHint="Trên điện thoại, lưu ảnh rồi chọn ảnh đó trong mục quét QR của ứng dụng ngân hàng."
+    deviceHint={deviceHint}
     details={[
       { label: 'Còn lại của khoản này', value: formatVnd(remaining) },
       { label: 'Số tiền theo QR (cố định)', value: formatVnd(installmentTransferAmount) },
@@ -1616,7 +1619,7 @@ function InstallmentQrDialog({ plan, imageUrl, transferNote, onRefreshImage, onC
     warning={installmentQrOverageWarning(remaining)}
     note={actionError || 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘'}
     downloadAction={imageUrl ? { label: busyAction === 'download' ? 'Đang tải ảnh…' : 'Tải ảnh QR', disabled: busyAction !== null, onClick: () => void downloadQr() } : undefined}
-    shareAction={imageUrl && shareSupported ? { label: busyAction === 'share' ? 'Đang chia sẻ…' : 'Chia sẻ QR', disabled: busyAction !== null, hint: 'Chia sẻ tệp ảnh QR gốc', onClick: () => void shareQr() } : undefined}
+    shareAction={imageUrl && shareSupported ? { label: busyAction === 'share' ? 'Đang chia sẻ…' : 'Chia sẻ ảnh QR', disabled: busyAction !== null, hint: 'Mở menu chia sẻ của thiết bị', onClick: () => void shareQr() } : undefined}
     retryAction={imageState === 'error' || (qrConfigured && imageState === 'unavailable') ? { label: 'Thử tải lại', disabled: busyAction !== null, onClick: () => void retryImage() } : undefined}
     openImageAction={imageUrl && (imageState === 'error' || Boolean(actionError)) ? { label: 'Mở ảnh QR', onClick: openImage } : undefined}
     onClose={onClose}
