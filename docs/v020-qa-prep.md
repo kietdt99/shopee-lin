@@ -1,6 +1,6 @@
-# v0.2.0 QA preparation — proposed, not executed
+# v0.2.0 QA preparation and evidence snapshot
 
-**Status: Proposed; no tests have been implemented or run from this artifact.** The product decisions recorded in V020-01 are reflected below; technical/data contracts and implementation remain to be completed. Keep official coverage and execution evidence in `docs/test-plan.md` after tests exist and run.
+**Status: Planning plus mocked UI evidence.** Viewer/per-plan QR Playwright coverage is implemented on `test/v020-viewer-ux` (`076e643`) and the targeted run passed **15/15**. These tests mock Auth, PostgREST, RPC, and Storage, so they establish client behavior and request mapping only. Re-run the focused cases after subsequent UI or business-rule fixes. This file still contains proposed QA scenarios and is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked tests.
 
 ## Gates and test layers
 
@@ -89,4 +89,4 @@ For denied anonymous/viewer upload attempts, assert the configured image+plan as
 - Record test commit/branch, exact command, browser/channel, viewport, result count, and links to artifacts.
 - Keep mocked, local-live, hosted, production-read-only, and physical evidence in separate sections; explicitly state untested layers.
 - QA does not mark green until each approved V020 acceptance rule has an observable assertion or a documented manual gate, all P0/P1 findings are resolved, and integrated tests are rerun after merge.
-- After V020-01, Tech Lead maps this proposal to the official test plan and assigns test-only implementation to `test/v020-viewer-ux`; this prep file alone is not a release gate and contains no claim of execution.
+- Tech Lead maps remaining proposed scenarios to the official test plan and assigns new test-only changes to `test/v020-viewer-ux`; this file is not a release sign-off.
