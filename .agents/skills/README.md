@@ -13,6 +13,8 @@ The Tech Lead maintains this portfolio before each release planning cycle and th
 | `tech-lead-review` | Scope, delegation, integration, prioritization, customer clarification, verified status | Reviewed branch/diff, updated backlog/decisions, tests and limitations, next step and customer action |
 | `contract-first` (ECC v2.2.3) | Focused contract definition when independently developed consumers/providers must coordinate, including typed Supabase RPC/Storage boundaries | One authoritative contract, consumer/provider ownership, shape/error/auth assumptions, and integration evidence; see its activation limits |
 | `security-review` (ECC v2.2.3) | Focused checklist for auth, input, uploads, payment, credentials, and external-input changes | Threat-relevant checks and findings; use alongside project playbooks, which remain authoritative |
+| `systematic-debugging` (Superpowers v7.0.2, adapted) | Root-cause triage for reproducible bugs, failed checks, build failures, and unexpected behavior | Reproduction steps, safe evidence, trace, hypothesis, smallest fix; read `SHOPEELIN.md` for permission/privacy limits and intentional exclusions |
+| `test-value` (Archify, pinned commit) | Risk- and cost-based choice/review of tests for scoped changes or explicit test audits | Protected behavior, existing coverage, selected checks and rationale; preserve financial/security/accessibility/release gates |
 
 ## Shared workflow
 
