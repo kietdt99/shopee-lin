@@ -12,9 +12,21 @@ import type { InstallmentPlan, Order, Payment, PaymentSettings, Profile } from '
 import { DebtSummaryCard } from './components/v020/DebtSummaryCard'
 import { DebtSummaryGrid } from './components/v020/DebtSummaryGrid'
 import { QrDialogShell, type QrDialogImageState } from './components/v020/QrDialogShell'
+import { decodeQrTransferNote, type QrTransferNoteResult } from './lib/qrTransferNote'
 
 type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: '' } | { status: 'ready'; url: string }
+type InstallmentQrNoteState = QrTransferNoteResult | { status: 'loading'; note: '' }
+
+async function readQrTransferNoteFromUrl(url: string): Promise<InstallmentQrNoteState> {
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return { status: 'unreadable', note: '' }
+    return await decodeQrTransferNote(await response.blob())
+  } catch {
+    return { status: 'unreadable', note: '' }
+  }
+}
 
 function isValidInstallmentQrSignedUrl(value: string | null | undefined): value is string {
   if (!value) return false
@@ -58,6 +70,12 @@ const installmentTransferAmount = 1_800_000
 function installmentQrOverageWarning(remaining: number) {
   if (remaining <= 0 || remaining >= installmentTransferAmount) return ''
   return `Số tiền QR cố định ${formatVnd(installmentTransferAmount)} cao hơn số còn lại ${formatVnd(remaining)}. Ứng dụng không tự đối soát phần chênh lệch.`
+}
+function qrTransferNoteLabel(state: InstallmentQrNoteState | undefined) {
+  if (!state || state.status === 'loading') return 'Đang đọc nội dung chuyển khoản từ QR…'
+  if (state.status === 'unreadable') return 'Không đọc được nội dung chuyển khoản trong QR.'
+  if (state.status === 'missing') return 'QR không có nội dung chuyển khoản.'
+  return `Nội dung chuyển khoản: ${state.note}`
 }
 const localSupabaseUrl = (() => {
   if (!import.meta.env.DEV || import.meta.env.VITE_LOCAL_LOGIN_SHORTCUTS !== 'true' || !import.meta.env.VITE_LOCAL_DEV_PASSWORD) return false
@@ -111,6 +129,7 @@ export default function App() {
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>({ singleton: true, note: defaultPaymentNote, qr_image_path: null, installment_qr_image_path: null, updated_at: '', updated_by: null })
   const [paymentQrUrl, setPaymentQrUrl] = useState(fallbackPaymentQrUrl)
   const [installmentQrStates, setInstallmentQrStates] = useState<Record<string, InstallmentQrLoadState>>({})
+  const [installmentQrNotes, setInstallmentQrNotes] = useState<Record<string, InstallmentQrNoteState>>({})
   const [plans, setPlans] = useState<InstallmentPlanWithQr[]>([])
   const [tab, setTab] = useState<Tab>(() => tabFromUrl(new URL(window.location.href)))
   const [showPayCard, setShowPayCard] = useState(false)
@@ -174,6 +193,7 @@ export default function App() {
       setPaymentSettings({ singleton: true, note: defaultPaymentNote, qr_image_path: null, installment_qr_image_path: null, updated_at: '', updated_by: null })
       setPaymentQrUrl(fallbackPaymentQrUrl)
       setInstallmentQrStates({})
+      setInstallmentQrNotes({})
       setLoading(false)
       return
     }
@@ -219,16 +239,18 @@ export default function App() {
     }
     const loadedPlans = (planResult.data ?? []) as InstallmentPlanWithQr[]
     const signedPlanQrEntries = await Promise.all(loadedPlans.map(async (plan) => {
-      if (!plan.payment_qr_image_path) return [plan.id, { status: 'missing', url: '' } as const] as const
+      if (!plan.payment_qr_image_path) return { id: plan.id, qrState: { status: 'missing', url: '' } as const, noteState: { status: 'missing', note: '' } as const }
       try {
         const { data: signedQr, error: signedQrError } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
         const url = signedQrError ? '' : signedQr?.signedUrl
-        return [plan.id, isValidInstallmentQrSignedUrl(url) ? { status: 'ready', url } as const : { status: 'error', url: '' } as const] as const
+        if (!isValidInstallmentQrSignedUrl(url)) return { id: plan.id, qrState: { status: 'error', url: '' } as const, noteState: { status: 'unreadable', note: '' } as const }
+        return { id: plan.id, qrState: { status: 'ready', url } as const, noteState: await readQrTransferNoteFromUrl(url) }
       } catch {
-        return [plan.id, { status: 'error', url: '' } as const] as const
+        return { id: plan.id, qrState: { status: 'error', url: '' } as const, noteState: { status: 'unreadable', note: '' } as const }
       }
     }))
-    setInstallmentQrStates(Object.fromEntries(signedPlanQrEntries))
+    setInstallmentQrStates(Object.fromEntries(signedPlanQrEntries.map(({ id, qrState }) => [id, qrState])))
+    setInstallmentQrNotes(Object.fromEntries(signedPlanQrEntries.map(({ id, noteState }) => [id, noteState])))
     setAccounts((accountResult.data ?? []) as Profile[])
     setOrders((orderResult.data ?? []) as Order[])
     setPayments((paymentResult.data ?? []) as Payment[])
@@ -247,17 +269,25 @@ export default function App() {
     const plan = plans.find((item) => item.id === planId)
     if (!plan?.payment_qr_image_path) {
       setInstallmentQrStates((current) => ({ ...current, [planId]: { status: 'missing', url: '' } }))
+      setInstallmentQrNotes((current) => ({ ...current, [planId]: { status: 'missing', note: '' } }))
       return ''
     }
     setInstallmentQrStates((current) => ({ ...current, [planId]: { status: 'loading', url: '' } }))
+    setInstallmentQrNotes((current) => ({ ...current, [planId]: { status: 'loading', note: '' } }))
     try {
       const { data, error } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
       const signedUrl = error ? '' : data?.signedUrl
       const validSignedUrl = isValidInstallmentQrSignedUrl(signedUrl)
       setInstallmentQrStates((current) => ({ ...current, [planId]: validSignedUrl ? { status: 'ready', url: signedUrl } : { status: 'error', url: '' } }))
+      setInstallmentQrNotes((current) => ({ ...current, [planId]: validSignedUrl ? { status: 'loading', note: '' } : { status: 'unreadable', note: '' } }))
+      if (validSignedUrl) {
+        const noteState = await readQrTransferNoteFromUrl(signedUrl)
+        setInstallmentQrNotes((current) => ({ ...current, [planId]: noteState }))
+      }
       return validSignedUrl ? signedUrl : ''
     } catch {
       setInstallmentQrStates((current) => ({ ...current, [planId]: { status: 'error', url: '' } }))
+      setInstallmentQrNotes((current) => ({ ...current, [planId]: { status: 'unreadable', note: '' } }))
       return ''
     }
   }
@@ -385,16 +415,16 @@ export default function App() {
       </aside>
 
       <div className="main-area">
-        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
+        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
       {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={loadData} />}
-        {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
+        {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
         {tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
         {tab === 'accounts' && isAdmin && <AccountsPanel accounts={accounts} />}
-        {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} plans={plans} installmentQrStates={installmentQrStates} onRefreshPlanQr={refreshInstallmentQrUrl} onSaved={loadData} />}
+        {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} onRefreshPlanQr={refreshInstallmentQrUrl} onSaved={loadData} />}
       </div>
 
       {showPayCard && <PaymentCard imageUrl={paymentQrUrl} note={paymentSettings.note} onClose={() => setShowPayCard(false)} />}
-      {payingInstallmentPlanId && <InstallmentQrDialog plan={plans.find((plan) => plan.id === payingInstallmentPlanId) ?? null} imageUrl={installmentQrStates[payingInstallmentPlanId]?.url ?? ''} onRefreshImage={() => refreshInstallmentQrUrl(payingInstallmentPlanId)} onClose={() => setPayingInstallmentPlanId(null)} />}
+      {payingInstallmentPlanId && <InstallmentQrDialog plan={plans.find((plan) => plan.id === payingInstallmentPlanId) ?? null} imageUrl={installmentQrStates[payingInstallmentPlanId]?.url ?? ''} transferNote={installmentQrNotes[payingInstallmentPlanId]} onRefreshImage={() => refreshInstallmentQrUrl(payingInstallmentPlanId)} onClose={() => setPayingInstallmentPlanId(null)} />}
       {showDisplayName && <DisplayNameDialog profile={profile} onClose={() => setShowDisplayName(false)} onSaved={loadData} />}
       {loading && <LoadingScreen />}
     </main>
@@ -508,7 +538,7 @@ function AccountsPanel({ accounts }: { accounts: Profile[] }) {
   return <section className="content-stack"><div className="page-heading"><div><p className="eyebrow">Admin</p><h2>Quản Lý Tài Khoản</h2></div></div><p className="hint">Tạo liên kết dùng một lần để người dùng đặt mật khẩu mới. Liên kết không gửi email và hết hạn sau 5 phút.</p><section className="list-card">{accounts.length === 0 ? <p className="empty-state">Chưa có tài khoản nào.</p> : accounts.map((account) => <article className="account-row" key={account.id}><div className="order-details"><strong>{account.full_name}</strong><span>{account.email} · {account.role === 'admin' ? 'Admin' : 'Người Xem'}</span></div>{account.role === 'viewer' && <button className="secondary-button" onClick={() => setResetting(account)}>Đặt Lại Mật Khẩu</button>}</article>)}</section>{resetting && <RecoveryLinkDialog account={resetting} onClose={() => setResetting(null)} />}</section>
 }
 
-function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrStates, onRefreshPlanQr, onSaved }: { settings: PaymentSettings; currentImageUrl: string; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; onRefreshPlanQr: (planId: string) => Promise<string>; onSaved: () => Promise<void> }) {
+function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrStates, installmentQrNotes, onRefreshPlanQr, onSaved }: { settings: PaymentSettings; currentImageUrl: string; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; installmentQrNotes: Record<string, InstallmentQrNoteState>; onRefreshPlanQr: (planId: string) => Promise<string>; onSaved: () => Promise<void> }) {
   const [note, setNote] = useState(settings.note)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [pendingUploadedPath, setPendingUploadedPath] = useState<string | null>(null)
@@ -627,10 +657,10 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
     </section>
     <section className="section-card installment-payment-settings">
       <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div></div>
-      <p className="hint installment-settings-intro">Mỗi ảnh QR được gắn với một khoản trả góp. Ảnh được hiển thị nguyên bản; ứng dụng không giải mã hay xác minh nơi nhận tiền.</p>
+      <p className="hint installment-settings-intro">Mỗi ảnh QR được gắn với một khoản trả góp. Ảnh hiển thị nguyên bản; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị riêng, không hiển thị hoặc xác minh ngân hàng, người nhận hay đích nhận tiền và không xác nhận thanh toán.</p>
       {plans.length === 0 ? <p className="empty-state">Tạo khoản trả góp trước khi thiết lập QR.</p> : <div className="installment-qr-admin-list">{plans.map((plan) => <article className="installment-qr-admin-card" key={plan.id}>
         <div className="installment-qr-admin-heading"><strong>{plan.name}</strong><span>Còn lại {formatVnd(Math.max(0, plan.total_amount - plan.total_paid))}</span></div>
-        <InstallmentQrSettings plan={plan} qrState={installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }} onRefreshImage={() => onRefreshPlanQr(plan.id)} onSaved={onSaved} />
+        <InstallmentQrSettings plan={plan} qrState={installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }} transferNote={installmentQrNotes[plan.id]} onRefreshImage={() => onRefreshPlanQr(plan.id)} onSaved={onSaved} />
       </article>)}</div>}
     </section>
   </section>
@@ -724,7 +754,7 @@ function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab
   </nav>
 }
 
-function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdmin, onPay, onPayInstallment, onRetryPlanQr, onNavigate }: { outstanding: number; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; hasPaymentQr: boolean; isAdmin: boolean; onPay: () => void; onPayInstallment: (planId: string) => void; onRetryPlanQr: (planId: string) => Promise<string>; onNavigate: (tab: Tab) => void }) {
+function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes, hasPaymentQr, isAdmin, onPay, onPayInstallment, onRetryPlanQr, onNavigate }: { outstanding: number; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; installmentQrNotes: Record<string, InstallmentQrNoteState>; hasPaymentQr: boolean; isAdmin: boolean; onPay: () => void; onPayInstallment: (planId: string) => void; onRetryPlanQr: (planId: string) => Promise<string>; onNavigate: (tab: Tab) => void }) {
   const installmentRemaining = isAdmin ? plans.reduce((total, plan) => total + plan.total_amount - plan.total_paid, 0) : 0
   const currentCycleLabel = billingCycleLabel(today)
   const currentCycle = { label: currentCycleLabel, ...billingCycleRange(currentCycleLabel) }
@@ -746,6 +776,7 @@ function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdm
           const qrState = installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }
           const imageUrl = qrState.url
           const overageWarning = installmentQrOverageWarning(remaining)
+          const transferNoteLabel = plan.payment_qr_image_path ? qrTransferNoteLabel(installmentQrNotes[plan.id]) : ''
           const supportingText = remaining === 0
             ? 'Đã góp đủ.'
             : qrState.status === 'error'
@@ -759,7 +790,7 @@ function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdm
             key={plan.id}
             title={`Còn trả góp · ${plan.name}`}
             amountLabel={formatVnd(remaining)}
-            supportingText={[supportingText, overageWarning].filter(Boolean).join(' ')}
+            supportingText={[supportingText, transferNoteLabel, overageWarning].filter(Boolean).join(' ')}
             actionLabel={remaining > 0 && plan.payment_qr_image_path ? (qrState.status === 'error' ? 'Thử tải lại QR' : 'Thanh Toán') : undefined}
             actionDisabled={remaining === 0 || !plan.payment_qr_image_path || qrState.status === 'loading'}
             variant="standard"
@@ -1191,7 +1222,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved }: {
     <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày đặt và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message">{error}</p>}<button className="primary-button" type="submit">Lưu Đơn Hàng</button></form></Dialog>
 }
 
-function InstallmentsPanel({ plans, installmentQrStates, isAdmin, onRefreshPlanQr, onUpdated }: { plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; isAdmin: boolean; onRefreshPlanQr: (planId: string) => Promise<string>; onUpdated: () => Promise<void> }) {
+function InstallmentsPanel({ plans, installmentQrStates, installmentQrNotes, isAdmin, onRefreshPlanQr, onUpdated }: { plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; installmentQrNotes: Record<string, InstallmentQrNoteState>; isAdmin: boolean; onRefreshPlanQr: (planId: string) => Promise<string>; onUpdated: () => Promise<void> }) {
   const [showCreate, setShowCreate] = useState(false)
   const [showPayment, setShowPayment] = useState<string | null>(null)
   const [payments, setPayments] = useState<any[]>([])
@@ -1254,6 +1285,7 @@ function InstallmentsPanel({ plans, installmentQrStates, isAdmin, onRefreshPlanQ
       {plans.length === 0 ? <p className="empty-state">Chưa có khoản trả góp.</p> : plans.map((plan) => {
         const remaining = Math.max(0, plan.total_amount - plan.total_paid)
         const qrState = installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }
+        const transferNote = plan.payment_qr_image_path ? qrTransferNoteLabel(installmentQrNotes[plan.id]) : ''
         const progress = plan.total_amount > 0 ? Math.min(100, Math.round((plan.total_paid / plan.total_amount) * 100)) : 0
         const planPayments = payments.filter((payment) => payment.plan_id === plan.id)
         return <article className="installment-block" key={plan.id}>
@@ -1261,7 +1293,7 @@ function InstallmentsPanel({ plans, installmentQrStates, isAdmin, onRefreshPlanQ
             <div><strong>{plan.name}</strong><span>Đã góp {formatVnd(plan.total_paid)} / {formatVnd(plan.total_amount)}</span><div className="progress"><i style={{ width: `${progress}%` }} /></div></div>
             <strong>{formatVnd(remaining)}<small>còn lại</small></strong>
           </div>
-          {!isAdmin && remaining > 0 && plan.payment_qr_image_path ? <><button className="primary-button compact" type="button" disabled={qrState.status === 'loading'} onClick={() => {
+          {!isAdmin && remaining > 0 && plan.payment_qr_image_path ? <>{transferNote && <p className="hint installment-qr-transfer-note" role="note">{transferNote}</p>}<button className="primary-button compact" type="button" disabled={qrState.status === 'loading'} onClick={() => {
             if (qrState.status === 'error') {
               void onRefreshPlanQr(plan.id).finally(() => setShowPayment(plan.id))
               return
@@ -1275,16 +1307,17 @@ function InstallmentsPanel({ plans, installmentQrStates, isAdmin, onRefreshPlanQ
     </section>
     {showCreate && <Dialog title="Tạo Khoản Trả Góp" onClose={() => { setShowCreate(false); setFormError('') }}><form className="form-stack" onSubmit={addPlan}><label>Tên Khoản<input required name="name" /></label><label>Tổng Tiền (VND)<input required name="amount" inputMode="numeric" /></label>{formError && <p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Tạo Khoản Trả Góp</button></form></Dialog>}
     {showPayment && isAdmin && <Dialog title="Ghi Nhận Lần Góp" onClose={() => { setShowPayment(null); setFormError('') }}><form className="form-stack" onSubmit={addPayment}><label>Ngày Góp<input required type="date" name="paid_at" defaultValue={today} /></label><label>Số Tiền (VND)<input required name="amount" inputMode="numeric" /></label><label>Ghi Chú<input name="note" /></label>{formError && <p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Lưu Lần Góp</button></form></Dialog>}
-    {showPayment && !isAdmin && <InstallmentQrDialog plan={plans.find((plan) => plan.id === showPayment) ?? null} imageUrl={installmentQrStates[showPayment]?.url ?? ''} onRefreshImage={() => onRefreshPlanQr(showPayment)} onClose={() => setShowPayment(null)} />}
+    {showPayment && !isAdmin && <InstallmentQrDialog plan={plans.find((plan) => plan.id === showPayment) ?? null} imageUrl={installmentQrStates[showPayment]?.url ?? ''} transferNote={installmentQrNotes[showPayment]} onRefreshImage={() => onRefreshPlanQr(showPayment)} onClose={() => setShowPayment(null)} />}
   </section>
 }
 
-function InstallmentQrSettings({ plan, qrState, onRefreshImage, onSaved }: { plan: InstallmentPlanWithQr; qrState: InstallmentQrLoadState; onRefreshImage: () => Promise<string>; onSaved: () => Promise<void> }) {
+function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, onSaved }: { plan: InstallmentPlanWithQr; qrState: InstallmentQrLoadState; transferNote?: InstallmentQrNoteState; onRefreshImage: () => Promise<string>; onSaved: () => Promise<void> }) {
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [uploadedPath, setUploadedPath] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
+  const [selectedQrNote, setSelectedQrNote] = useState<QrTransferNoteResult | null>(null)
 
   useEffect(() => {
     if (!imageFile) {
@@ -1299,6 +1332,7 @@ function InstallmentQrSettings({ plan, qrState, onRefreshImage, onSaved }: { pla
   const selectImage = async (file: File | undefined) => {
     setError('')
     setUploadedPath('')
+    setSelectedQrNote(null)
     if (!file) return setImageFile(null)
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setImageFile(null)
@@ -1320,12 +1354,22 @@ function InstallmentQrSettings({ plan, qrState, onRefreshImage, onSaved }: { pla
       setImageFile(null)
       return setError('Không đọc được ảnh này. Hãy chọn một tệp ảnh hợp lệ.')
     }
+    const decodedNote = await decodeQrTransferNote(file)
+    if (decodedNote.status !== 'found') {
+      setImageFile(null)
+      setSelectedQrNote(decodedNote)
+      return setError(decodedNote.status === 'missing'
+        ? 'QR không có nội dung chuyển khoản có thể đọc được. Ảnh QR hiện tại vẫn được giữ nguyên.'
+        : 'Không đọc được nội dung chuyển khoản từ QR. Ảnh QR hiện tại vẫn được giữ nguyên.')
+    }
     setImageFile(file)
+    setSelectedQrNote(decodedNote)
   }
 
   const saveQr = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!supabase) return setError('Supabase chưa được cấu hình.')
+    if (imageFile && selectedQrNote?.status !== 'found') return setError('Chỉ lưu được QR khi đọc được nội dung chuyển khoản. QR đang dùng vẫn được giữ nguyên.')
     if (!imageFile && !uploadedPath) return setError('Chọn ảnh QR cho khoản trả góp này.')
     setSaving(true)
     setError('')
@@ -1369,17 +1413,18 @@ function InstallmentQrSettings({ plan, qrState, onRefreshImage, onSaved }: { pla
   return <form className="installment-qr-settings" onSubmit={saveQr}>
     <div className="installment-qr-preview-wrap">
       {(previewUrl || qrState.url) ? <img className="payment-settings-preview" src={previewUrl || qrState.url} alt={`Xem trước QR ${plan.name}`} /> : plan.payment_qr_image_path ? <div><p className="hint" role="status">QR đã được cấu hình nhưng chưa tải được ảnh xem trước.</p><button className="secondary-button" type="button" disabled={qrState.status === 'loading'} onClick={() => void onRefreshImage()}>{qrState.status === 'loading' ? 'Đang tải…' : 'Thử tải lại ảnh'}</button></div> : <p className="hint">Chưa có QR cho khoản này.</p>}
+      {selectedQrNote?.status === 'found' ? <p className="installment-qr-transfer-note" role="note"><span>Nội dung chuyển khoản (đọc từ QR)</span><strong>{selectedQrNote.note}</strong></p> : !selectedQrNote && plan.payment_qr_image_path ? <p className="installment-qr-transfer-note" role="note"><span>Nội dung chuyển khoản</span><strong>{qrTransferNoteLabel(transferNote)}</strong></p> : null}
       {previewUrl && <p className="hint">Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.</p>}
       <div className="installment-transfer-details" aria-label="Số tiền được cài sẵn trong QR, chỉ xem"><div><span>Số tiền theo QR</span><strong>{formatVnd(installmentTransferAmount)}</strong></div></div>
     </div>
     <label className="payment-image-label">Ảnh QR cho {plan.name}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
-    <p className="hint">Ảnh được giữ nguyên như tải lên; ứng dụng không giải mã nội dung hoặc xác minh người nhận.</p>
+    <p className="hint">Ảnh QR được giữ nguyên. Ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị; không trích xuất hoặc xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</p>
     {error && <p className="form-message" role="alert">{error}</p>}
-    <button className="secondary-button" type="submit" disabled={saving || !imageFile}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
+    <button className="secondary-button" type="submit" disabled={saving || !imageFile || selectedQrNote?.status !== 'found'}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
   </form>
 }
 
-function InstallmentQrDialog({ plan, imageUrl, onRefreshImage, onClose }: { plan: InstallmentPlanWithQr | null; imageUrl: string; onRefreshImage: () => Promise<string>; onClose: () => void }) {
+function InstallmentQrDialog({ plan, imageUrl, transferNote, onRefreshImage, onClose }: { plan: InstallmentPlanWithQr | null; imageUrl: string; transferNote?: InstallmentQrNoteState; onRefreshImage: () => Promise<string>; onClose: () => void }) {
   const qrConfigured = Boolean(plan?.payment_qr_image_path)
   const [imageState, setImageState] = useState<QrDialogImageState>(imageUrl ? 'loading' : qrConfigured ? 'error' : 'unavailable')
   const [actionError, setActionError] = useState('')
@@ -1495,6 +1540,7 @@ function InstallmentQrDialog({ plan, imageUrl, onRefreshImage, onClose }: { plan
     details={[
       { label: 'Còn lại của khoản này', value: formatVnd(remaining) },
       { label: 'Số tiền theo QR (cố định)', value: formatVnd(installmentTransferAmount) },
+      ...(qrConfigured ? [{ label: 'Nội dung chuyển khoản', value: qrTransferNoteLabel(transferNote) }] : []),
     ]}
     warning={installmentQrOverageWarning(remaining)}
     note={actionError || 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘'}

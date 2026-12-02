@@ -43,6 +43,9 @@
 .v020-qr-dialog__note { width: 100%; max-width: 48ch; margin: 0; padding: 12px 14px; border-radius: 12px; color: #85330e; background: #fff2ed; line-height: 1.45; overflow-wrap: anywhere; }
 .v020-qr-dialog__warning { width: 100%; max-width: 48ch; margin: 0; padding: 12px 14px; border: 1px solid #d8c69a; border-radius: 12px; color: #55451f; background: #fff9e8; line-height: 1.45; overflow-wrap: anywhere; }
 .installment-qr-overage-warning { padding: 10px 12px; border: 1px solid #d8c69a; border-radius: 10px; color: #55451f; background: #fff9e8; line-height: 1.4; }
+.installment-qr-transfer-note { display: grid; gap: 3px; margin: 0; padding: 10px 12px; border: 1px solid #eeecea; border-radius: 10px; color: #5b514a; background: #faf9f8; line-height: 1.4; overflow-wrap: anywhere; }
+.installment-qr-transfer-note span { color: #716b67; font-size: .8rem; }
+.installment-qr-transfer-note strong { color: #262626; font-size: .92rem; }
 .v020-qr-dialog__actions { display: flex; width: 100%; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 2px; }
 .v020-qr-dialog__action-wrap { display: grid; justify-items: center; gap: 5px; }
 .v020-qr-dialog__action { min-height: 44px; padding: 10px 14px; border: 1px solid #dedad7; border-radius: 10px; color: #4b4541; background: #fff; font: inherit; font-weight: 700; cursor: pointer; }

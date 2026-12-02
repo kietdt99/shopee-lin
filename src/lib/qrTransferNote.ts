@@ -1,0 +1,105 @@
+export type QrTransferNoteResult =
+  | { status: 'found'; note: string }
+  | { status: 'missing' | 'unreadable'; note: '' }
+
+type TlvField = { tag: string; value: Uint8Array; nextOffset: number }
+
+function readTlvField(bytes: Uint8Array, offset: number): TlvField | null {
+  if (offset + 4 > bytes.length) return null
+  const tag = String.fromCharCode(bytes[offset], bytes[offset + 1])
+  const lengthText = String.fromCharCode(bytes[offset + 2], bytes[offset + 3])
+  if (!/^\d{2}$/.test(tag) || !/^\d{2}$/.test(lengthText)) return null
+
+  const valueStart = offset + 4
+  const valueEnd = valueStart + Number(lengthText)
+  if (valueEnd > bytes.length) return null
+  return { tag, value: bytes.subarray(valueStart, valueEnd), nextOffset: valueEnd }
+}
+
+/** Read only the VietQR/EMVCo additional-data transfer note (62.08). */
+export function parseQrTransferNote(payload: string): QrTransferNoteResult {
+  const fields = new TextEncoder().encode(payload)
+  let offset = 0
+
+  while (offset < fields.length) {
+    const field = readTlvField(fields, offset)
+    if (!field) return { status: 'missing', note: '' }
+    offset = field.nextOffset
+    if (field.tag !== '62') continue
+
+    let nestedOffset = 0
+    while (nestedOffset < field.value.length) {
+      const nestedField = readTlvField(field.value, nestedOffset)
+      if (!nestedField) break
+      nestedOffset = nestedField.nextOffset
+      if (nestedField.tag !== '08') continue
+
+      try {
+        const note = new TextDecoder('utf-8', { fatal: true }).decode(nestedField.value).trim()
+        if (note) return { status: 'found', note }
+      } catch {
+        return { status: 'missing', note: '' }
+      }
+    }
+    return { status: 'missing', note: '' }
+  }
+
+  return { status: 'missing', note: '' }
+}
+
+export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteResult> {
+  let bitmap: ImageBitmap | null = null
+  try {
+    const { default: jsQR } = await import('jsqr')
+    bitmap = await createImageBitmap(image)
+    const pixelCount = bitmap.width * bitmap.height
+    if (bitmap.width < 128 || bitmap.height < 128 || bitmap.width > 4096 || bitmap.height > 4096 || pixelCount > 16_000_000) {
+      return { status: 'unreadable', note: '' }
+    }
+
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return { status: 'unreadable', note: '' }
+
+    const tryDecode = (sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number) => {
+      canvas.width = Math.round(sourceWidth)
+      canvas.height = Math.round(sourceHeight)
+      context.drawImage(bitmap!, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height)
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
+      const decoded = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' })
+      return decoded ? parseQrTransferNote(decoded.data) : { status: 'unreadable', note: '' } as const
+    }
+
+    const fullImageResult = tryDecode(0, 0, bitmap.width, bitmap.height)
+    if (fullImageResult.status === 'found') return fullImageResult
+
+    // Styled payment cards can surround a large QR with text and logos. Try a
+    // centered square crop before declaring it unreadable; never read printed text.
+    const cropSide = Math.min(bitmap.width, bitmap.height) * 0.72
+    const cropX = (bitmap.width - cropSide) / 2
+    const centerY = bitmap.height * 0.52
+    const cropY = Math.max(0, Math.min(bitmap.height - cropSide, centerY - cropSide / 2))
+    const centeredResult = tryDecode(cropX, cropY, cropSide, cropSide)
+    if (centeredResult.status === 'found') return centeredResult
+    let qrWithoutNoteFound = fullImageResult.status === 'missing' || centeredResult.status === 'missing'
+
+    for (const ratio of [0.9, 0.8, 0.75, 0.7, 0.65]) {
+      const side = Math.min(bitmap.width, bitmap.height) * ratio
+      const x = (bitmap.width - side) / 2
+      for (const verticalCenterRatio of [0.5, 0.54]) {
+        const y = Math.max(0, Math.min(bitmap.height - side, bitmap.height * verticalCenterRatio - side / 2))
+        const cropResult = tryDecode(x, y, side, side)
+        if (cropResult.status === 'found') return cropResult
+        qrWithoutNoteFound ||= cropResult.status === 'missing'
+      }
+    }
+
+    return qrWithoutNoteFound
+      ? { status: 'missing', note: '' }
+      : { status: 'unreadable', note: '' }
+  } catch {
+    return { status: 'unreadable', note: '' }
+  } finally {
+    bitmap?.close()
+  }
+}
