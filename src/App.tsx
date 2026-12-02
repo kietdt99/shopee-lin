@@ -370,7 +370,7 @@ export default function App() {
       </aside>
 
       <div className="main-area">
-        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onNavigate={navigateToTab} />}
+        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
       {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={loadData} />}
         {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
         {tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
@@ -709,7 +709,7 @@ function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab
   </nav>
 }
 
-function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdmin, onPay, onPayInstallment, onNavigate }: { outstanding: number; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; hasPaymentQr: boolean; isAdmin: boolean; onPay: () => void; onPayInstallment: (planId: string) => void; onNavigate: (tab: Tab) => void }) {
+function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdmin, onPay, onPayInstallment, onRetryPlanQr, onNavigate }: { outstanding: number; plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; hasPaymentQr: boolean; isAdmin: boolean; onPay: () => void; onPayInstallment: (planId: string) => void; onRetryPlanQr: (planId: string) => Promise<string>; onNavigate: (tab: Tab) => void }) {
   const installmentRemaining = isAdmin ? plans.reduce((total, plan) => total + plan.total_amount - plan.total_paid, 0) : 0
   const currentCycleLabel = billingCycleLabel(today)
   const currentCycle = { label: currentCycleLabel, ...billingCycleRange(currentCycleLabel) }
@@ -748,7 +748,13 @@ function Overview({ outstanding, plans, installmentQrStates, hasPaymentQr, isAdm
             actionLabel={remaining > 0 && plan.payment_qr_image_path ? (qrState.status === 'error' ? 'Thử tải lại QR' : 'Thanh Toán') : undefined}
             actionDisabled={remaining === 0 || !plan.payment_qr_image_path || qrState.status === 'loading'}
             variant="standard"
-            onAction={() => onPayInstallment(plan.id)}
+            onAction={() => {
+              if (qrState.status === 'error') {
+                void onRetryPlanQr(plan.id).finally(() => onPayInstallment(plan.id))
+                return
+              }
+              onPayInstallment(plan.id)
+            }}
           />
         })}
       </DebtSummaryGrid>
@@ -1240,7 +1246,13 @@ function InstallmentsPanel({ plans, installmentQrStates, isAdmin, onRefreshPlanQ
             <div><strong>{plan.name}</strong><span>Đã góp {formatVnd(plan.total_paid)} / {formatVnd(plan.total_amount)}</span><div className="progress"><i style={{ width: `${progress}%` }} /></div></div>
             <strong>{formatVnd(remaining)}<small>còn lại</small></strong>
           </div>
-          {!isAdmin && remaining > 0 && plan.payment_qr_image_path ? <><button className="primary-button compact" type="button" disabled={qrState.status === 'loading'} onClick={() => setShowPayment(plan.id)}><QrCode size={17} aria-hidden="true" />{qrState.status === 'error' ? 'Thử tải lại QR' : 'Thanh Toán'} · QR {formatVnd(installmentTransferAmount)}</button>{qrState.status === 'error' && <p className="hint" role="status">QR đã được thiết lập nhưng hiện chưa tải được.</p>}{installmentQrOverageWarning(remaining) && <p className="hint installment-qr-overage-warning">{installmentQrOverageWarning(remaining)}</p>}</> : !isAdmin ? <p className="hint">{remaining === 0 ? 'Đã góp đủ.' : 'Admin chưa thiết lập QR cho khoản này.'}</p> : null}
+          {!isAdmin && remaining > 0 && plan.payment_qr_image_path ? <><button className="primary-button compact" type="button" disabled={qrState.status === 'loading'} onClick={() => {
+            if (qrState.status === 'error') {
+              void onRefreshPlanQr(plan.id).finally(() => setShowPayment(plan.id))
+              return
+            }
+            setShowPayment(plan.id)
+          }}><QrCode size={17} aria-hidden="true" />{qrState.status === 'error' ? 'Thử tải lại QR' : 'Thanh Toán'} · QR {formatVnd(installmentTransferAmount)}</button>{qrState.status === 'error' && <p className="hint" role="status">QR đã được thiết lập nhưng hiện chưa tải được.</p>}{installmentQrOverageWarning(remaining) && <p className="hint installment-qr-overage-warning">{installmentQrOverageWarning(remaining)}</p>}</> : !isAdmin ? <p className="hint">{remaining === 0 ? 'Đã góp đủ.' : 'Admin chưa thiết lập QR cho khoản này.'}</p> : null}
           {isAdmin && <button className="secondary-button" type="button" onClick={() => { setShowPayment(plan.id); setFormError('') }}>Ghi Nhận Lần Góp</button>}
           <div className="payment-history">{planPayments.map((payment) => <div key={payment.id}><span>{formatDate(payment.paid_at)} · {payment.note || 'Đã góp'}</span><strong>{formatVnd(payment.amount)}</strong></div>)}</div>
         </article>
@@ -1472,7 +1484,7 @@ function InstallmentQrDialog({ plan, imageUrl, onRefreshImage, onClose }: { plan
     note={actionError || 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘'}
     downloadAction={imageUrl ? { label: busyAction === 'download' ? 'Đang tải ảnh…' : 'Tải ảnh QR', disabled: busyAction !== null, onClick: () => void downloadQr() } : undefined}
     shareAction={imageUrl && shareSupported ? { label: busyAction === 'share' ? 'Đang chia sẻ…' : 'Chia sẻ QR', disabled: busyAction !== null, hint: 'Chia sẻ tệp ảnh QR gốc', onClick: () => void shareQr() } : undefined}
-    retryAction={imageState === 'error' ? { label: 'Thử tải lại', disabled: busyAction !== null, onClick: () => void retryImage() } : undefined}
+    retryAction={imageState === 'error' || (qrConfigured && imageState === 'unavailable') ? { label: 'Thử tải lại', disabled: busyAction !== null, onClick: () => void retryImage() } : undefined}
     openImageAction={imageUrl && (imageState === 'error' || Boolean(actionError)) ? { label: 'Mở ảnh QR', onClick: openImage } : undefined}
     onClose={onClose}
   />
