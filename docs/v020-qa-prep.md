@@ -1,6 +1,6 @@
 # v0.2.0 QA preparation and evidence snapshot
 
-**Status: Planning plus limited evidence.** QA reported **18/18 focused mocked checks passed** and `pnpm build` passed on the integrated candidate. Separately, a manual Chromium spot-check with the supplied installment QR PNG displayed the extracted note exactly as **`be Lin tra gop s25u`**. The focused mocked suite predates this decoder change and does not validate note extraction. The image spot-check proves only this supplied image/flow; broader parser, multi-plan, upload failure, and regression checks remain pending. Add Order acceptance criteria are documented but implementation and focused checks remain pending. Full-suite status remains partial with stale failures. This file is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked or single-image checks.
+**Status: Focused evidence passed; release QA remains partial.** QA commit `b41abc7` reports QR UI **24/24**, Add Order UI **9/9**, QR parser unit tests **7/7**, `pnpm build` passed, and the scoped local API security verifier passed. These checks have different scopes: browser tests mock Supabase; the local API verifier covers only its documented probes and made no row or Storage writes. A supplied installment QR PNG was also spot-checked in Chromium and displayed the exact note **`be Lin tra gop s25u`**. Full-suite baseline remains **440 passed, 20 failed, 8 skipped** and has not been rerun after these changes. Physical-device/bank-app and hosted gates remain pending. This is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from focused or mocked checks.
 
 ## Gates and test layers
 
@@ -38,19 +38,20 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 | Check | Status | Evidence / scope |
 |---|---|---|
 | Supplied installment QR PNG decoded in Chromium and note shown | Passed; single-image spot-check | Displayed exact note `be Lin tra gop s25u`. Confirms only this image/flow; not destination, amount, or payment validity. |
-| Focused Viewer/Admin mocked suite | Passed before decoder change (18/18 QA-reported) | Auth/PostgREST/RPC/Storage are mocked; does not cover QR parsing. Rerun focused suite after decoder integration. |
-| Fixed QR amount remains configured at 1,800,000 VND, independent of payload | Pending focused verification | Include a fixture whose encoded amount differs; do not expose decoded amount. |
-| Distinct per-plan notes stay isolated and read-only in Admin/Viewer | Pending focused verification | Use multiple QR images with distinct notes and plan IDs; assert no cross-mapping or hardcoded note. |
-| Missing, malformed, unreadable, or ambiguous note fails safely | Pending focused verification | Assert correction feedback, no publication, prior QR preserved; no prior QR means unavailable. |
-| Add Order success/error toast, filter visibility, and date/amount behavior | Pending implementation and focused QA | Exact copy and acceptance criteria are in `docs/product-spec.md` and V020-13/V020-14. |
-| Full regression and local-live / physical-device / hosted gates | Pending | Maintain separate evidence by environment; 18/18 mocks and one PNG spot-check do not satisfy these gates. |
+| Focused Viewer/Admin QR UI | Passed 24/24 (`b41abc7`) | Synthetic distinct-note fixtures, plan association, Admin upload/preview, Viewer display, failed-save preservation, and rejection of unreadable/no-note images. Mocked Supabase calls. |
+| QR note parser unit coverage | Passed 7/7 (`b41abc7`) | TLV note extraction, missing note, malformed payload, and unreadable image. |
+| Fixed QR amount remains configured at 1,800,000 VND, independent of payload | Pending explicit focused assertion | Existing passing scope does not prove all encoded amount variants; ensure amount remains configuration-only. |
+| Add Order success/error toast, filter visibility, date/amount behavior | Passed 9/9 focused UI checks (`b41abc7`) | Exact right-side toast copy, immediate visibility under old search/status filters, target-cycle totals, sort preservation, whole-VND request, `Ngày Giao`, and no orphan on cycle-insert failure. Mocked browser/API; history semantics not proven by mocks. |
+| Scoped local API security verifier | Passed (`b41abc7` evidence) | Partial local API probes including role denial and Admin invalid-path validation; no row or Storage writes. Not full live RLS/Storage or hosted coverage. |
+| Full E2E regression | Pending rerun | Baseline was 440 passed, 20 failed, 8 skipped; full run has not been rerun after focused fixes. |
+| Physical-device / bank-app / hosted gates | Pending | Maintain evidence separately; focused suites, local probes, and one PNG spot-check do not satisfy these gates. |
 
 ### Add Order acceptance checks
 
 - Add/Edit date control is labeled **Ngày Giao**, but retains the existing `placed_at` meaning and billing-cycle assignments; historical cycle boundaries (including 20th/21st) do not shift. Orders and Reports keep the neutral date label **Ngày**. A separate physical delivery timestamp is out of scope.
 - While editing amount, show a plain digit string without live thousands separators; reject invalid/non-positive values inline and keep the dialog open for client-side validation.
-- On server-confirmed success, close the dialog, show a small right-side toast exactly **“Vừa thêm 1 đơn hàng mới”**, and make the new row immediately visible with refreshed totals without F5. Verify prior search/status/cycle filters cannot hide it; recommended behavior is clear search/status and select the created order's cycle while preserving unrelated sort preferences.
-- On backend insert error, close the dialog and show a right-side toast exactly **“Thêm đơn hàng không thành công, vui lòng thử lại.”** Assert no phantom row/totals change. Client validation errors remain inline and keep the dialog open.
+- On server-confirmed success, close the dialog, show a small right-side toast exactly **“Vừa thêm 1 đơn hàng mới”**, and make the new row immediately visible with refreshed totals without F5. Verify prior search/status/cycle filters cannot hide it; recommended behavior is clear search/status and select the created order's cycle while preserving unrelated sort preferences. Focused mock coverage passed 9/9; re-run after integration changes and keep full regression pending.
+- On backend insert error, close the dialog and show a right-side toast exactly **“Thêm đơn hàng không thành công, vui lòng thử lại.”** Assert no phantom row/totals change. Client validation errors remain inline and keep the dialog open. The focused suite covers 4xx insert and cycle-insert failures; transport abort during cycle lookup remains unverified.
 
 ## Proposed mocked UI checks
 
