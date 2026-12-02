@@ -21,8 +21,12 @@ Before starting delegated work, read the matching reusable playbook in `.agents/
 - Tests, visual QA, and release verification: `.agents/skills/qa-playwright/SKILL.md`
 - Lead integration and review: `.agents/skills/tech-lead-review/SKILL.md`
 - UI/UX design guidance: `.agents/skills/ui-ux-pro-max/SKILL.md`; follow the ShopeeLin-specific limits in [`docs/ui-ux-pro-max-adoption.md`](docs/ui-ux-pro-max-adoption.md).
+- Independently developed frontend/backend or consumer/provider work: `.agents/skills/contract-first/SKILL.md`. Use at the boundary-design and integration stages; for Supabase RPC/Storage, make the shared typed contract explicit (inputs, outputs, errors, authorization assumptions, and storage object behavior). Do not add formal contract tooling when one atomic change has no independent consumer.
+- Feature design/review involving authentication, authorization, user input, uploads, payments, credentials, or external inputs: `.agents/skills/security-review/SKILL.md`, alongside `.agents/skills/database-security/SKILL.md` for Supabase/RLS/database work. Use this as a focused security checklist at those stages, not as a replacement for the project playbooks.
 
 Agents use the same repository and shared tool permissions. A playbook is a repeatable workflow and definition of done, not a separate credential or an authorization grant. The Tech Lead reviews every diff, checks shared-file conflicts, and reports unverified external gates explicitly.
+
+ShopeeLin product specifications, approved decisions, implementation notes, database/security rules, and release gates take precedence over general or example guidance in third-party skills. Third-party skills do not authorize production actions, introduce blanket test-coverage targets, or require a full test suite for every scoped change; follow the project QA strategy.
 
 QA is responsible for end-to-end product quality: requirements, business logic, data integrity, security/RLS/Auth, migration safety, UI/responsive/accessibility, regression, and release readiness. QA reports findings with severity and evidence to the Tech Lead. The Tech Lead decides whether to fix directly, assign an implementation task, or ask the customer for a consolidated product decision.
 

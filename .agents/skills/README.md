@@ -9,6 +9,8 @@ These repository-local `SKILL.md` files are durable role playbooks. `AGENTS.md` 
 | `data-migration` | Source workbook interpretation, normalization, stable IDs, reconciliation, generated-data privacy | Sheet/row/totals report, assumptions/anomalies, idempotency, execution target and reconciliation evidence |
 | `qa-playwright` | End-to-end quality across requirements, logic, data integrity, security, UI, regressions, and release | Severity-ranked findings with reproduction evidence, mocked/local/live scope, and required follow-ups |
 | `tech-lead-review` | Scope, delegation, integration, prioritization, customer clarification, verified status | Reviewed branch/diff, updated backlog/decisions, tests and limitations, next step and customer action |
+| `contract-first` (ECC v2.2.3) | Focused contract definition when independently developed consumers/providers must coordinate, including typed Supabase RPC/Storage boundaries | One authoritative contract, consumer/provider ownership, shape/error/auth assumptions, and integration evidence; see its activation limits |
+| `security-review` (ECC v2.2.3) | Focused checklist for auth, input, uploads, payment, credentials, and external-input changes | Threat-relevant checks and findings; use alongside project playbooks, which remain authoritative |
 
 ## Shared workflow
 
