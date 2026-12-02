@@ -1,6 +1,13 @@
-# Manual test plan — v0.1.3 candidate
+# Manual test plan — release QA history
 
 This checklist is the release QA plan for v0.1.3. It describes expected behavior; an unchecked item is not evidence that the flow has been tested. Use test orders where possible and clean them up before release.
+
+### v0.2.0 final regression run — 2026-12-03
+
+- After correcting the device-guidance assertion to accept both Android and generic phone copy, the complete `pnpm test:e2e` run on `test/v020-viewer-ux` completed **496 passed, 8 intentionally skipped, 0 failed** (504 total; 6.5 minutes, 2 workers). Matrix includes Chrome/Edge desktop, 390px/320px mobile emulation, Android user-agent QR guidance, mocked Auth/Supabase flows, accessibility, and QR fallback. The 8 skips are the intentional desktop-only performance baseline cases on mobile projects. This run includes mocked Supabase interactions; it is not physical-device, bank-app, hosted Auth, hosted RLS/Storage, or production smoke evidence.
+- `pnpm test:unit`: **44/44 passed** across four files. `pnpm build`: passed (TypeScript, 1,642 Vite modules). `pnpm test:bundle`: passed (JS gzip 177.5 KiB / 250 KiB; CSS gzip 8.6 KiB / 50 KiB). `git diff --check`: passed.
+- `node scripts/qa/verify-local-api-security.mjs 'D:\\Source\\ShopeeLin-v020-viewer\\.env.development.local'`: **passed** against isolated local Supabase. It verified Admin/Viewer auth and Orders reads, Viewer plan-insert and Orders-delete denial, Admin-only RPC denials, anonymous/Viewer per-plan QR RPC denial, Admin invalid-path validation, and no probe row or Storage object writes. This is scoped local-live evidence, not full hosted or Storage-object authorization/replacement proof.
+- Release gates still open: run the read-only per-plan QR SQL catalog/ACL verifier against the integrated local DB; complete hosted production migration/deployment and smoke only after a verified backup/migration sequence; prove hosted plan QR signed reads and Storage write denials/old-image preservation; and record the exact production smoke. Android/browser-emulation passes do not establish physical device or banking-app import behavior. Do not label the release complete until remaining required gates are evidenced.
 
 ### v0.2.0 UI integration triage — 2026-12-02
 
