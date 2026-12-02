@@ -1,6 +1,6 @@
 # v0.2.0 QA preparation and evidence snapshot
 
-**Status: Planning plus mocked UI evidence.** Viewer/Admin focused Playwright coverage is implemented on the integrated v0.2.0 candidate; QA reported **18/18 focused mocked checks passed** and `pnpm build` passed. These UI tests mock Auth, PostgREST, RPC, and Storage, so they establish client behavior and request mapping only. The newly specified note extraction and Add Order behaviors require focused reruns after implementation. The full suite remains partial with stale failures; this file is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked tests.
+**Status: Planning plus limited evidence.** QA reported **18/18 focused mocked checks passed** and `pnpm build` passed on the integrated candidate. Separately, a manual Chromium spot-check with the supplied installment QR PNG displayed the extracted note exactly as **`be Lin tra gop s25u`**. The focused mocked suite predates this decoder change and does not validate note extraction. The image spot-check proves only this supplied image/flow; broader parser, multi-plan, upload failure, and regression checks remain pending. Add Order acceptance criteria are documented but implementation and focused checks remain pending. Full-suite status remains partial with stale failures. This file is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked or single-image checks.
 
 ## Gates and test layers
 
@@ -32,6 +32,18 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 | Per-plan note extraction | Upload synthetic QR fixtures with distinct transfer notes for separate plan IDs | Extract only each QR's note; show it read-only in that plan's Admin preview and Viewer dialog. Do not hardcode or cross-map notes. The fixed displayed amount remains configured at 1,800,000 VND even if payloads contain a different amount; do not decode/use amount, recipient, bank, or account data. |
 | Unreadable/ambiguous QR note | QR payload with no unambiguous transfer note | Show actionable correction feedback and reject publishing; existing active image/note remain unchanged. If no active QR exists, leave the plan unavailable. This is the PM fail-safe recommendation. |
 | Order debt semantics | Paid-status Shopee order without allocation; deleted/cancelled order; allocations; positive/negative ledger adjustments | Match documented outstanding formula; paid-on-Shopee does not imply debt-settled; deleted/cancelled orders excluded; allocation and adjustment signs are applied correctly |
+
+### Implementation evidence checklist
+
+| Check | Status | Evidence / scope |
+|---|---|---|
+| Supplied installment QR PNG decoded in Chromium and note shown | Passed; single-image spot-check | Displayed exact note `be Lin tra gop s25u`. Confirms only this image/flow; not destination, amount, or payment validity. |
+| Focused Viewer/Admin mocked suite | Passed before decoder change (18/18 QA-reported) | Auth/PostgREST/RPC/Storage are mocked; does not cover QR parsing. Rerun focused suite after decoder integration. |
+| Fixed QR amount remains configured at 1,800,000 VND, independent of payload | Pending focused verification | Include a fixture whose encoded amount differs; do not expose decoded amount. |
+| Distinct per-plan notes stay isolated and read-only in Admin/Viewer | Pending focused verification | Use multiple QR images with distinct notes and plan IDs; assert no cross-mapping or hardcoded note. |
+| Missing, malformed, unreadable, or ambiguous note fails safely | Pending focused verification | Assert correction feedback, no publication, prior QR preserved; no prior QR means unavailable. |
+| Add Order success/error toast, filter visibility, and date/amount behavior | Pending implementation and focused QA | Exact copy and acceptance criteria are in `docs/product-spec.md` and V020-13/V020-14. |
+| Full regression and local-live / physical-device / hosted gates | Pending | Maintain separate evidence by environment; 18/18 mocks and one PNG spot-check do not satisfy these gates. |
 
 ### Add Order acceptance checks
 
