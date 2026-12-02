@@ -252,10 +252,10 @@ export default function App() {
     setInstallmentQrStates(Object.fromEntries(signedPlanQrEntries.map(({ id, qrState }) => [id, qrState])))
     setInstallmentQrNotes(Object.fromEntries(signedPlanQrEntries.map(({ id, noteState }) => [id, noteState])))
     setAccounts((accountResult.data ?? []) as Profile[])
-    setOrders((orderResult.data ?? []) as Order[])
+    if (!orderResult.error && orderResult.data) setOrders(orderResult.data as Order[])
     setPayments((paymentResult.data ?? []) as Payment[])
     setPlans(loadedPlans)
-    setCycles(cycleResult.data ?? [])
+    if (!cycleResult.error && cycleResult.data) setCycles(cycleResult.data)
     setInstallmentPayments(installmentPaymentResult.data ?? [])
     setAllocations(allocationResult.data ?? [])
     setLedgerEntries(ledgerResult.data ?? [])
@@ -416,7 +416,10 @@ export default function App() {
 
       <div className="main-area">
         {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
-      {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={loadData} />}
+      {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={async () => { await loadData() }} onCreateConfirmed={(savedOrder, cycle) => {
+        setOrders((current) => current.some((item) => item.id === savedOrder.id) ? current.map((item) => item.id === savedOrder.id ? savedOrder : item) : [savedOrder, ...current])
+        setCycles((current) => current.some((item) => item.id === cycle.id) ? current.map((item) => item.id === cycle.id ? { ...item, ...cycle } : item) : [cycle, ...current].sort((left, right) => right.starts_on.localeCompare(left.starts_on)))
+      }} />}
         {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
         {tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
         {tab === 'accounts' && isAdmin && <AccountsPanel accounts={accounts} />}
@@ -900,11 +903,13 @@ function positionOrdersFilterMenu(filter: HTMLDetailsElement) {
   menu.style.transformOrigin = 'top left'
 }
 
-function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated }: { orders: Order[]; allocations: OrderPaymentAllocation[]; cycles: { id: string; label: string; starts_on: string; ends_on: string; status?: 'open' | 'closed' }[]; isAdmin: boolean; onUpdated: () => Promise<void> }) {
+function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreateConfirmed }: { orders: Order[]; allocations: OrderPaymentAllocation[]; cycles: { id: string; label: string; starts_on: string; ends_on: string; status?: 'open' | 'closed' }[]; isAdmin: boolean; onUpdated: () => Promise<void>; onCreateConfirmed: (order: Order, cycle: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => void }) {
   const filterControlsRef = useRef<HTMLDivElement>(null)
   const searchFormRef = useRef<HTMLFormElement>(null)
   const [pendingOrderAction, setPendingOrderAction] = useState<{ type: 'delete' | 'restore' | 'cancel'; order: Order } | null>(null)
   const [notice, setNotice] = useState('')
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  const [recentlyCreatedOrderId, setRecentlyCreatedOrderId] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [showNew, setShowNew] = useState(false)
   const [editing, setEditing] = useState<Order | null>(null)
@@ -924,6 +929,15 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated }: { orde
   const [appliedStatuses, setAppliedStatuses] = useState<OrderFilterStatus[] | null>(null)
   const [sortKey, setSortKey] = useState<OrderSortKey | null>(null)
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
+  useEffect(() => {
+    if (!recentlyCreatedOrderId) return
+    const row = document.getElementById('recently-created-order')
+    if (!row) return
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    row.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center', inline: 'nearest' })
+    const timer = window.setTimeout(() => setRecentlyCreatedOrderId(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [orders, recentlyCreatedOrderId])
   useEffect(() => {
     const closeOnOutsidePointer = (event: PointerEvent) => {
       const controls = filterControlsRef.current
@@ -1029,6 +1043,30 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated }: { orde
     setAppliedSearch(order.description.trim())
     setSearchSuggestionsOpen(false)
     setActiveSearchSuggestion(-1)
+  }
+  const handleCreatedOrder = async (savedOrder: Order, cycle: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => {
+    const confirmedOrder = { ...savedOrder, billing_cycle_id: savedOrder.billing_cycle_id ?? cycle.id }
+    onCreateConfirmed(confirmedOrder, cycle)
+    setSearchInput('')
+    setAppliedSearch('')
+    setSearchSuggestionsOpen(false)
+    setActiveSearchSuggestion(-1)
+    setPendingCycles([confirmedOrder.billing_cycle_id])
+    setAppliedCycles([confirmedOrder.billing_cycle_id])
+    setPendingStatuses(null)
+    setAppliedStatuses(null)
+    setRecentlyCreatedOrderId(confirmedOrder.id)
+    setShowNew(false)
+    try {
+      await onUpdated()
+    } catch {
+      // The confirmed insert row is already upserted; a list refresh failure must not invite a duplicate retry.
+    }
+    setToast({ message: 'Vừa thêm 1 đơn hàng mới', tone: 'success' })
+  }
+  const showCreateFailureToast = () => {
+    setShowNew(false)
+    setToast({ message: 'Thêm đơn hàng không thành công, vui lòng thử lại.', tone: 'error' })
   }
   const markPaid = async () => {
     if (!supabase || selectedOrders.length === 0) return
@@ -1160,7 +1198,7 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated }: { orde
           const cycle = order.billing_cycle_id ? cycleLabels.get(order.billing_cycle_id) : null
           const closed = cycleIsClosed(order)
           const orderUrl = validShopeeOrderUrl(order.shopee_order_url)
-          return <tr className={`order-row ${state === 'deleted' ? 'is-deleted' : ''} ${state === 'paid' ? 'is-paid' : ''}`} key={order.id}>
+          return <tr id={order.id === recentlyCreatedOrderId ? 'recently-created-order' : undefined} className={`order-row ${state === 'deleted' ? 'is-deleted' : ''} ${state === 'paid' ? 'is-paid' : ''} ${order.id === recentlyCreatedOrderId ? 'is-newly-created' : ''}`} key={order.id}>
             <td className="selection-cell">{isAdmin && state === 'unpaid' && !closed && <input aria-label={`Chọn ${order.description}`} type="checkbox" checked={selected.includes(order.id)} onChange={() => toggleOrder(order.id)} />}</td>
             <td data-label="Ngày">{formatDate(order.placed_at)}</td>
             <td data-label="Đơn Hàng"><div className="order-item-lines">{itemLines.map((line, index) => <span key={`${index}-${line}`}>{line}</span>)}</div></td>
@@ -1179,21 +1217,30 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated }: { orde
         })}</tbody>
       </table></div>}
     </section>
-    {showNew && <OrderDialog onClose={() => setShowNew(false)} onSaved={onUpdated} />}{editing && <OrderDialog order={editing} lockFinancialFields={allocatedFor(editing) > 0 || editing.status === 'paid'} onClose={() => setEditing(null)} onSaved={onUpdated} />}
+    {showNew && <OrderDialog onClose={() => setShowNew(false)} onCreateFailure={showCreateFailureToast} onSaved={async (savedOrder, cycle) => { if (savedOrder && cycle) await handleCreatedOrder(savedOrder, cycle) }} />}{editing && <OrderDialog order={editing} lockFinancialFields={allocatedFor(editing) > 0 || editing.status === 'paid'} onClose={() => setEditing(null)} onSaved={async () => { await onUpdated() }} />}
     {showPaymentConfirm && <Dialog title="Xác Nhận Thanh Toán" onClose={() => setShowPaymentConfirm(false)}><div className="form-stack"><p>Xác nhận đã nhận đủ tiền thanh toán cho các đơn đã chọn?</p><div className="payment-confirmation-summary"><span>Số Đơn</span><strong>{selectedOrders.length}</strong><span>Tổng Thanh Toán</span><strong>{formatVnd(selectedAmount)}</strong></div><div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setShowPaymentConfirm(false)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void markPaid()}>{busy ? 'Đang Ghi Nhận…' : 'Xác Nhận Thanh Toán'}</button></div></div></Dialog>}
     {pendingOrderAction?.type === 'delete' && <Dialog title="Xóa Đơn Hàng" onClose={() => setPendingOrderAction(null)}><div className="form-stack"><p>Đánh dấu đơn “{pendingOrderAction.order.description}” là Đã Xóa? Đơn vẫn được lưu và có thể khôi phục.</p><div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setPendingOrderAction(null)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void confirmSoftDelete()}>Xác Nhận Xóa</button></div></div></Dialog>}
     {pendingOrderAction?.type === 'restore' && <Dialog title="Khôi Phục Đơn Hàng" className="restore-order-dialog" closeIcon onClose={() => setPendingOrderAction(null)}><div className="restore-order-confirmation"><p className="restore-order-message">Khôi phục đơn hàng này về danh sách?</p><div className="restore-order-preview"><span className="restore-order-preview-label">Đơn Hàng</span><p title={pendingOrderAction.order.description}>{pendingOrderAction.order.description}</p></div><p className="restore-order-impact">Đơn sẽ xuất hiện lại với trạng thái Chưa Thanh Toán.</p><div className="restore-order-actions"><button className="secondary-button" type="button" onClick={() => setPendingOrderAction(null)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void confirmRestore()}>{busy ? 'Đang Khôi Phục…' : 'Khôi Phục Đơn'}</button></div></div></Dialog>}
     {pendingOrderAction?.type === 'cancel' && <Dialog title="Hủy Đơn Trên Shopee" onClose={() => { setPendingOrderAction(null); setCancelError('') }}><form className="form-stack" onSubmit={confirmCancel}><p>Chỉ dùng khi Shopee đã dừng đơn trước khi hoàn tất.</p>{allocatedFor(pendingOrderAction.order) > 0 && <label>Số Tiền Đã Hoàn (VND)<input required name="refund" inputMode="numeric" defaultValue={String(allocatedFor(pendingOrderAction.order))} /><span className="hint">Tối đa {formatVnd(allocatedFor(pendingOrderAction.order))}; nhập 0 nếu chưa hoàn.</span></label>}{cancelError && <p className="form-message" role="alert">{cancelError}</p>}<div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => { setPendingOrderAction(null); setCancelError('') }}>Đóng</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Đang Ghi Nhận…' : 'Xác Nhận Hủy Đơn'}</button></div></form></Dialog>}
     {notice && <NoticeDialog message={notice} onClose={() => setNotice('')} />}
+    {toast && <AppToast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
   </section>
 }
 
-function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: () => void }) {
   const [description, setDescription] = useState(order?.description ?? '')
   const [shopeeOrderUrl, setShopeeOrderUrl] = useState(order?.shopee_order_url ?? '')
   const [amount, setAmount] = useState(order ? String(order.amount) : '')
   const [placedAt, setPlacedAt] = useState(order?.placed_at ?? today)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const failCreate = () => {
+    if (order) setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
+    else {
+      onClose()
+      onCreateFailure?.()
+    }
+  }
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const normalizedDescription = description.trim()
@@ -1204,22 +1251,46 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved }: {
     const normalizedShopeeOrderUrl = validShopeeOrderUrl(enteredShopeeOrderUrl)
     if (enteredShopeeOrderUrl && !normalizedShopeeOrderUrl) return setError('Nhập link đơn hàng Shopee hợp lệ, ví dụ https://shopee.vn/user/purchase/order/248511385254562?type=3.')
     const cycleLabel = billingCycleLabel(placedAt)
+    setSaving(true)
+    try {
     const cycle = await supabase.from('billing_cycles').select('id,status').eq('label', cycleLabel).maybeSingle()
-    if (cycle.data?.status === 'closed') return setError('Kỳ này đã khóa sổ, không thể thêm hoặc sửa đơn.')
+    if (cycle.error) { setSaving(false); return failCreate() }
+    if (cycle.data?.status === 'closed') { setSaving(false); return setError('Kỳ này đã khóa sổ, không thể thêm hoặc sửa đơn.') }
     const range = billingCycleRange(cycleLabel)
-    const cycleId = cycle.data?.id ?? (await supabase.from('billing_cycles').insert({ label: cycleLabel, ...range }).select('id').single()).data?.id
-    const result = order
-      ? await supabase.rpc('update_order', { p_order_id: order.id, p_placed_at: placedAt, p_description: normalizedDescription, p_amount: vnd, p_billing_cycle_id: cycleId, p_notes: order.notes ?? null, p_shopee_order_url: normalizedShopeeOrderUrl })
-      : await supabase.from('orders').insert({ description: normalizedDescription, shopee_order_url: normalizedShopeeOrderUrl, amount: vnd, placed_at: placedAt, billing_cycle_id: cycleId })
-    if (result.error) return setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
-    await onSaved(); onClose()
+    let selectedCycle = cycle.data
+      ? { ...cycle.data, label: cycleLabel, ...range, status: cycle.data.status ?? 'open' }
+      : null
+    if (!selectedCycle) {
+      const insertedCycle = await supabase.from('billing_cycles').insert({ label: cycleLabel, ...range }).select('id,label,starts_on,ends_on,status').single()
+      if (insertedCycle.error || !insertedCycle.data?.id) { setSaving(false); return failCreate() }
+      selectedCycle = insertedCycle.data
+    }
+    const cycleId = selectedCycle.id
+    if (!cycleId) { setSaving(false); return failCreate() }
+    if (order) {
+      const result = await supabase.rpc('update_order', { p_order_id: order.id, p_placed_at: placedAt, p_description: normalizedDescription, p_amount: vnd, p_billing_cycle_id: cycleId, p_notes: order.notes ?? null, p_shopee_order_url: normalizedShopeeOrderUrl })
+      setSaving(false)
+      if (result.error) return setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
+      await onSaved()
+      onClose()
+      return
+    }
+    const result = await supabase.from('orders').insert({ description: normalizedDescription, shopee_order_url: normalizedShopeeOrderUrl, amount: vnd, placed_at: placedAt, billing_cycle_id: cycleId }).select('id,placed_at,description,notes,shopee_order_url,amount,status,billing_cycle_id,deleted_at').single()
+    setSaving(false)
+    if (result.error || !result.data?.id) return failCreate()
+    await onSaved(result.data as Order, { ...selectedCycle, status: 'open' })
+    onClose()
+    } catch {
+      setSaving(false)
+      failCreate()
+    }
   }
   return <Dialog title={order ? 'Sửa Đơn Hàng' : 'Thêm Đơn Hàng'} onClose={onClose}><form className="form-stack" onSubmit={save}>
     <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => setDescription(event.target.value)} /></label>
     <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /></label>
-    <label><span className="label-title"><span className="label-copy">Ngày Đặt</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields} onChange={(event) => setPlacedAt(event.target.value)} /></label>
-    <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields} onChange={(event) => setAmount(event.target.value)} /></label>
-    <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày đặt và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message">{error}</p>}<button className="primary-button" type="submit">Lưu Đơn Hàng</button></form></Dialog>
+    <label><span className="label-title"><span className="label-copy">Ngày Giao</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields || saving} onChange={(event) => setPlacedAt(event.target.value)} /></label>
+    <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields || saving} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ''))} /></label>
+    <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : 'Lưu Đơn Hàng'}</button></form></Dialog>
 }
 
 function InstallmentsPanel({ plans, installmentQrStates, installmentQrNotes, isAdmin, onRefreshPlanQr, onUpdated }: { plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; installmentQrNotes: Record<string, InstallmentQrNoteState>; isAdmin: boolean; onRefreshPlanQr: (planId: string) => Promise<string>; onUpdated: () => Promise<void> }) {
@@ -1624,6 +1695,19 @@ function PaymentCard({ imageUrl, note, transferAmount, transferContent, title = 
 
 function NoticeDialog({ message, onClose }: { message: string; onClose: () => void }) {
   return <Dialog title="Thông Báo" onClose={onClose}><div className="form-stack"><p role="alert">{message}</p><button className="primary-button" type="button" onClick={onClose}>Đóng</button></div></Dialog>
+}
+
+function AppToast({ message, tone, onClose }: { message: string; tone: 'success' | 'error'; onClose: () => void }) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    const timer = window.setTimeout(() => closeRef.current(), 5000)
+    return () => window.clearTimeout(timer)
+  }, [message])
+  return <div className={`app-toast app-toast--${tone}`} role={tone === 'error' ? 'alert' : 'status'} aria-live={tone === 'error' ? 'assertive' : 'polite'} aria-atomic="true">
+    <span>{message}</span>
+    <button type="button" aria-label="Đóng thông báo" onClick={onClose}><X size={18} /></button>
+  </div>
 }
 
 function Dialog({ title, children, onClose, className, closeIcon = false }: { title: string; children: React.ReactNode; onClose: () => void; className?: string; closeIcon?: boolean }) {

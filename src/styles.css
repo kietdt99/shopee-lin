@@ -141,6 +141,13 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .order-details strong { line-height: 1.35; overflow-wrap: anywhere; }
 .order-total { display: grid; justify-items: end; gap: 7px; white-space: nowrap; }
 .empty-state { color: #716b67; padding: 24px 0; margin: 0; text-align: center; }
+.orders-table .order-row.is-newly-created { outline: 2px solid var(--shopee-orange); outline-offset: -2px; background: #fff2ed; }
+.app-toast { position: fixed; z-index: 30; right: 24px; bottom: 24px; display: flex; width: min(420px, calc(100vw - 48px)); min-height: 56px; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px 10px 16px; border: 1px solid #d7e9dc; border-left: 4px solid #21834b; border-radius: 12px; background: #fff; color: #26382c; box-shadow: 0 10px 30px rgba(0,0,0,.16); }
+.app-toast--error { border-color: #f2d0cb; border-left-color: #b83218; color: #762618; }
+.app-toast > span { min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.app-toast > button { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 9px; color: inherit; background: transparent; }
+.app-toast > button:hover { background: #f5f3f1; }
+.app-toast > button:focus-visible { outline: 2px solid var(--shopee-orange); outline-offset: 1px; }
 .installment-row { padding: 18px 0; }
 .installment-row > div { display: grid; gap: 7px; flex: 1; }
 .installment-row > strong { display: grid; text-align: right; font-size: 1.05rem; }
@@ -215,6 +222,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
 .report-panel select { width: 100%; min-width: 0; }
 @media print { body { background: #fff; } .sidebar, .topbar, .tabs, .report-actions, .primary-button, .secondary-button, label { display: none !important; } .app-shell { display: block; width: auto; max-width: none; padding: 0; } .report-orders, .metric { box-shadow: none; break-inside: avoid; } }
 @media (max-width: 600px) {
+  .app-toast { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
   .installment-page-actions { width: 100%; justify-content: stretch; }
   .installment-page-actions > button { width: 100%; }
   .installment-payment-settings .section-heading { align-items: flex-start; }
