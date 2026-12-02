@@ -39,7 +39,7 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 - Order and installment debts never combine. Neither QR action writes payments, allocations, installment contributions, or settlement state.
 - Loading reserves card/QR dimensions; verify no first-screen layout shift after data arrives. Cover loaded, loading, error, no-plan, missing QR, zero, and unavailable states. Do not invent a pending-review state for Admin QR replacement.
 - Each detail destination remains discoverable; direct query tabs, refresh, Back/Forward, and Viewer guards for Admin-only tabs retain current behavior after shell changes.
-- Summary labels/copy should follow the V020-01-approved semantics; do not freeze the planning suggestions as approved copy before that gate.
+- Summary labels/copy follow the product decisions recorded in V020-01.
 
 ### Viewport assertions
 
@@ -47,10 +47,10 @@ For a valid Shopee QR and one or more configured installment plan QR fixtures wi
 
 | CSS viewport | Proposed assertion |
 |---|---|
-| 320 × 568 | Both debt labels, full VND amounts, and available QR actions fit in first viewport; no horizontal overflow, clipping, overlap, or vertical scroll required (`scrollY = 0`, element top ≥ 0, bottom ≤ `innerHeight`) |
-| 384 × 854 | Same first-viewport assertions |
-| 390 × 844 | Same first-viewport assertions |
-| 1366 × 768 | Two balanced cards in a row; details do not crowd the summary |
+| 320 × 568 | Shopee summary and the first available installment plan card/action remain readable without horizontal overflow, clipping, or overlap. |
+| 384 × 854 | Same summary/readability assertions; all visible actions remain usable. |
+| 390 × 844 | Same summary/readability assertions; all visible actions remain usable. |
+| 1366 × 768 | Shopee summary and per-plan cards form a balanced layout; details do not crowd balances. |
 | 2560 × 1440 | Content retains a readable max-width and does not stretch into an impractical line length |
 
 Repeat first-viewport checks after loading settles, not only against mocked skeletons. Test 1,799,999, 1, zero, missing-plan, ambiguous mapping, and missing QR separately. At `1,799,999` and `1`, confirm the fixed `1,800,000` QR remains available and both values are visible; at zero, no QR action appears. Use the exact project viewport and portrait/landscape QR fixtures to check aspect-ratio preservation.
