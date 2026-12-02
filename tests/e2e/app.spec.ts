@@ -390,7 +390,7 @@ test('Admin can only upload installment QR and save the fixed transfer details a
   await expect(planSettings.getByText('be Lin tra gop s25u')).toBeVisible()
 })
 
-test('Viewer sees separate installment QR with fixed transfer details and phone-save guidance', async ({ page, expectNoHorizontalOverflow }) => {
+test('Viewer sees separate installment QR with fixed transfer details and phone-use guidance', async ({ page, expectNoHorizontalOverflow }) => {
   const plan: MockInstallmentSummary = { id: 'plan-other-unique-id', name: 'Travel Plan', total_amount: 4_000_000, total_paid: 2_000_000, payment_qr_image_path: 'admin/travel-plan-qr.png' }
   const qrImage = await createQrPngWithTransferNote('be Lin tra gop s25u')
   await mockSupabase(page, 'viewer', {
@@ -414,7 +414,7 @@ test('Viewer sees separate installment QR with fixed transfer details and phone-
   await expect(dialog.getByText('1.800.000 ₫')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Tải ảnh QR' })).toBeVisible()
   await expectNoHorizontalOverflow()
-  await expect(dialog.getByText(/lưu ảnh rồi chọn ảnh đó trong mục quét QR/)).toBeVisible()
+  await expect(dialog.getByText(/Trên (?:Android|điện thoại),/)).toBeVisible()
   await expect(dialog.getByText('be Lin tra gop s25u')).toBeVisible()
 })
 
