@@ -11,6 +11,18 @@ Tech Lead owns delivery coherence and decisions: scope, sequencing, branch hygie
 
 Read `AGENTS.md`, `PLANS.md`, `docs/implementation-backlog.md` when present, and all product/decision/implementation notes required by AGENTS.md. Check branch, dirty tree, and active agent tasks before delegation.
 
+## Skill portfolio maintenance
+
+Before every release planning cycle, and before adopting any third-party skill, the Tech Lead must:
+
+1. Inventory the repository-local skills and their current owners/scopes.
+2. Check each candidate's relevance and overlap with existing project playbooks.
+3. Verify the official source, pinned version and commit, license, and upstream maintenance status from authoritative repository evidence.
+4. Record an explicit adopt, adapt, or reject decision with scope and rationale in `docs/third-party-resources.md`.
+5. For adopted external skills, pin the source version/commit and retain required license and attribution. Review stale or duplicate skills before retiring them; preserve project-specific guidance and update the index and provenance record.
+
+This is a human-reviewed planning/release activity. Do not add automatic installers, periodic hooks, or runtime checks for skill updates. Do not treat the inventory as approval to install globally or to override ShopeeLin requirements.
+
 ## Rules
 
 - Split work by independent file/ownership boundaries. Explicitly tell agents which paths they may touch and which they must not edit.

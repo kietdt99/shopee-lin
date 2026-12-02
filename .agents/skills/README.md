@@ -2,6 +2,8 @@
 
 These repository-local `SKILL.md` files are durable role playbooks. `AGENTS.md` maps work to a playbook; each delegated agent must read the relevant file before starting. They define process and quality standards, not separate model capabilities, credentials, or permission grants.
 
+The Tech Lead maintains this portfolio before each release planning cycle and third-party skill adoption. Provenance, license, version, maintenance status, overlap review, and adopt/adapt/reject rationale belong in `docs/third-party-resources.md`; see the Tech Lead playbook. Updates are reviewed manually, with no automatic installer or update hook.
+
 | Skill | Owns | Required handoff |
 | --- | --- | --- |
 | `frontend-ui` | User-visible behavior, UI state, copy, responsiveness, accessibility, client validation | Changed behavior, API assumptions, build result, breakpoints, tests needed, unresolved backend rules |
