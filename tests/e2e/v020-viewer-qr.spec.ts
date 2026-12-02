@@ -70,6 +70,47 @@ test('Viewer gets compact detail navigation and each eligible plan opens its own
   await expect(missingQrCard.getByRole('button', { name: /Thanh Toán/ })).toHaveCount(0)
 })
 
+test('Android QR dialog explains Downloads and shares the original image when file sharing is supported', async ({ page, expectNoHorizontalOverflow }) => {
+  const imagePath = 'viewer/android-share-plan.png'
+  const qrImage = await createQrPngWithTransferNote('android share fixture note')
+  await mockSupabase(page, 'viewer', {
+    installmentSummary: [{ id: 'plan-android-share', name: 'Android Share Plan', total_amount: 4_000_000, total_paid: 2_000_000, payment_qr_image_path: imagePath }],
+    signedQrImages: { [imagePath]: qrImage },
+  })
+  await signIn(page, 'viewer')
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' })
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true })
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }: { files?: File[] }) => Array.isArray(files) && files.every((file) => file instanceof File) })
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async ({ title, files }: { title?: string; files?: File[] }) => {
+        Object.defineProperty(window, '__lastQrShare', {
+          configurable: true,
+          value: { title, files: files?.map((file) => ({ name: file.name, type: file.type })) },
+        })
+      },
+    })
+  })
+
+  await page.getByText('Xem chi tiết').click()
+  await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trả Góp' }).click()
+  const card = page.locator('.installment-block').filter({ hasText: 'Android Share Plan' })
+  await card.getByRole('button', { name: /Thanh Toán · QR/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Android Share Plan' })
+  await expect(dialog).toContainText('Trên Android, Tải ảnh QR lưu tệp trong Tệp của tôi > Tải xuống')
+  await expect(dialog).toContainText('ảnh có thể không hiện trong Bộ sưu tập')
+  await expect(dialog.getByRole('button', { name: 'Tải ảnh QR' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Chia sẻ ảnh QR' })).toBeVisible()
+  await expectNoHorizontalOverflow()
+
+  await dialog.getByRole('button', { name: 'Chia sẻ ảnh QR' }).click()
+  await expect.poll(() => page.evaluate(() => (window as Window & { __lastQrShare?: unknown }).__lastQrShare)).toEqual({
+    title: 'QR thanh toán Android Share Plan',
+    files: [{ name: 'ShopeeLin-QR-Tra-Gop.png', type: 'image/png' }],
+  })
+})
+
 test('Viewer decodes distinct transfer notes from each plan QR in overview, details, and its payment dialog', async ({ page }) => {
   const noteA = 'be Lin tra gop s25u'
   const noteB = 'different plan QR note 02'
