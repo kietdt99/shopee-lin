@@ -1,6 +1,6 @@
 # v0.2.0 QA preparation and evidence snapshot
 
-**Status: Planning plus mocked UI evidence.** Viewer/per-plan QR Playwright coverage is implemented on `test/v020-viewer-ux` (`076e643`) and the targeted run passed **15/15**. These tests mock Auth, PostgREST, RPC, and Storage, so they establish client behavior and request mapping only. Re-run the focused cases after subsequent UI or business-rule fixes. This file still contains proposed QA scenarios and is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked tests.
+**Status: Planning plus mocked UI evidence.** Viewer/Admin focused Playwright coverage is implemented on the integrated v0.2.0 candidate; QA reported **18/18 focused mocked checks passed** and `pnpm build` passed. These UI tests mock Auth, PostgREST, RPC, and Storage, so they establish client behavior and request mapping only. The newly specified note extraction and Add Order behaviors require focused reruns after implementation. The full suite remains partial with stale failures; this file is not a release sign-off. Keep exact commands, results, artifacts, and evidence context in `docs/test-plan.md`; do not infer hosted, production, or physical-device results from mocked tests.
 
 ## Gates and test layers
 
@@ -23,13 +23,22 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 | Multiple plans, isolated mapping | Two plans with distinct IDs, names, balances and QR paths | Render one card per plan in installment details; each card shows only its own balance and opens only the QR bound to that plan record/ID. Never use model/display-name matching. |
 | Missing plan QR | Plan exists but has no associated QR | Show explicit QR-unavailable state; no substitute QR or aggregate balance. |
 | Duplicate QR assignment | Attempt to attach one QR path to two plans | Database rejects the duplicate assignment; existing plan-to-QR associations remain unchanged. |
-| Positive balance at fixed amount | Remaining `1,800,000` | QR action is available; show fixed “Số tiền theo QR: 1.800.000 đ” separately from “Còn lại: 1.800.000 đ”. No overage warning because the amounts are equal. Do not show a decoded/external note line by default. |
-| Positive balance below fixed amount | Remaining `1,799,999` | QR action remains available at fixed `1,800,000` VND. Before QR handoff/transfer, show a clear Viewer warning and both values; state that the fixed QR amount exceeds remaining by `1` VND and ask the Viewer to check the transfer amount. Preserve the original image; do not imply automatic excess reconciliation or show a hardcoded S25U note. |
+| Positive balance at fixed amount | Remaining `1,800,000` | QR action is available; show fixed “Số tiền theo QR: 1.800.000 đ” separately from “Còn lại: 1.800.000 đ”. No overage warning because the amounts are equal. Show only the note extracted from this plan's QR, read-only. |
+| Positive balance below fixed amount | Remaining `1,799,999` | QR action remains available at fixed `1,800,000` VND. Before QR handoff/transfer, show a clear Viewer warning and both values; state that the fixed QR amount exceeds remaining by `1` VND and ask the Viewer to check the transfer amount. Preserve the original image and show only the extracted note associated with this plan; never hardcode the S25U note or imply automatic excess reconciliation. |
 | Positive minimal remainder | Remaining `1` | QR action remains available at fixed `1,800,000` VND; before QR handoff/transfer, show the warning and both amounts. The existing RPC still rejects recording a contribution above remaining; the app does not automatically reconcile or credit excess. |
 | Fully contributed | Remaining `0` | “Đã góp đủ”/localized equivalent and no QR action. |
 | Missing plan QR | Plan exists but no associated QR is configured | Explicit unavailable state and no payment-ready CTA. |
 | Admin replacement | Sole Admin replaces a plan's QR | Admin upload/publish takes effect immediately for that plan; ensure image association does not change other plans. No second-Admin approval, pending revision, or reviewer flow. |
+| Per-plan note extraction | Upload synthetic QR fixtures with distinct transfer notes for separate plan IDs | Extract only each QR's note; show it read-only in that plan's Admin preview and Viewer dialog. Do not hardcode or cross-map notes. The fixed displayed amount remains configured at 1,800,000 VND even if payloads contain a different amount; do not decode/use amount, recipient, bank, or account data. |
+| Unreadable/ambiguous QR note | QR payload with no unambiguous transfer note | Show actionable correction feedback and reject publishing; existing active image/note remain unchanged. If no active QR exists, leave the plan unavailable. This is the PM fail-safe recommendation. |
 | Order debt semantics | Paid-status Shopee order without allocation; deleted/cancelled order; allocations; positive/negative ledger adjustments | Match documented outstanding formula; paid-on-Shopee does not imply debt-settled; deleted/cancelled orders excluded; allocation and adjustment signs are applied correctly |
+
+### Add Order acceptance checks
+
+- Add/Edit date control is labeled **Ngày Giao**, but retains the existing `placed_at` meaning and billing-cycle assignments; historical cycle boundaries (including 20th/21st) do not shift. Orders and Reports keep the neutral date label **Ngày**. A separate physical delivery timestamp is out of scope.
+- While editing amount, show a plain digit string without live thousands separators; reject invalid/non-positive values inline and keep the dialog open for client-side validation.
+- On server-confirmed success, close the dialog, show a small right-side toast exactly **“Vừa thêm 1 đơn hàng mới”**, and make the new row immediately visible with refreshed totals without F5. Verify prior search/status/cycle filters cannot hide it; recommended behavior is clear search/status and select the created order's cycle while preserving unrelated sort preferences.
+- On backend insert error, close the dialog and show a right-side toast exactly **“Thêm đơn hàng không thành công, vui lòng thử lại.”** Assert no phantom row/totals change. Client validation errors remain inline and keep the dialog open.
 
 ## Proposed mocked UI checks
 
@@ -82,7 +91,7 @@ UI checks are supplemental. Validate via direct authenticated API/PostgREST and 
 | Viewer | Allowed for configured plans only | Denied |
 | Admin | Allowed | Allowed; upload/publish immediately for selected plan |
 
-For denied anonymous/viewer upload attempts, assert the configured image+plan association is unchanged. For Admin upload, assert the original QR image is attached only to the selected plan and the fixed displayed amount remains 1,800,000 VND. Do not assert or invent a separate transfer note; the image is not decoded. Preserve prior files according to the no-hard-delete policy. Verify private Storage objects cannot be read by unauthorized users. Check Viewer cannot mutate payment, installment, order, ledger, or profile records beyond documented read/profile contract.
+For denied anonymous/viewer upload attempts, assert the configured image+plan association is unchanged. For Admin upload, assert the original QR image is attached only to the selected plan and the fixed displayed amount remains 1,800,000 VND; only the transfer note is decoded, displayed read-only, and associated with that plan. Preserve prior files according to the no-hard-delete policy. Verify private Storage objects cannot be read by unauthorized users. Check Viewer cannot mutate payment, installment, order, ledger, or profile records beyond documented read/profile contract.
 
 ## Proposed release evidence and exit criteria
 
