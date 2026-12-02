@@ -8,6 +8,12 @@ Baseline: `origin/release/v0.1.2` at `32e4f62`. Candidate source and QA are inte
 
 The local candidate is internally integrated and its automated release gates pass: three stable Chrome/Edge full-suite runs, 37/37 unit tests, production build and bundle budgets, plus `git diff --check`. The local API/RLS baseline probe previously passed from the configured user worktree. Running it from the new clean integration worktree stopped before making an API request because the ignored local Supabase config is not present there; do not copy private environment files between worktrees.
 
+## Later local candidate and v0.1.3 hotfix context
+
+The v0.1.3 candidate also included the separate installment QR upload/dialog hotfix and the initial-data panel mounting fix. On the hotfix integration candidate, the full E2E run reported 412 passed / 8 intentional skips; focused restored-tab regressions passed 12/12. Another candidate run after early-panel-mounting regressions reported 424 passed / 8 skips, and the v0.2 planning branch records a later three-run 400-pass stability series. These are distinct snapshots/suites; do not treat their totals as one run or replace the earlier evidence. All are local/mock evidence, not hosted authorization or physical-device proof.
+
+The installment QR migration adds a separate QR path and Admin-guarded RPC. It was syntax/metadata-checked in a rollback-only local Postgres transaction; this does not prove hosted schema parity or RPC/Storage authorization. Local migration history was reported misaligned, and hosted migration-history reconciliation remains required before any CLI-managed apply. No production migration, production mutation, release deployment, or tag has been authorized or performed.
+
 Production release remains blocked on these checks:
 
 - Physical S23 Ultra review of the current candidate screens, plus saving the Viewer QR and selecting it from a banking app on that same phone.

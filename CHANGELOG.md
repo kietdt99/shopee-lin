@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add a separate Admin-configured installment QR and Viewer payment dialog. The 1,800,000 VND amount and transfer note are fixed display information; QR payload is not decoded or verified.
 - Show paid and unpaid totals for the applied order billing-cycle selection, with an explicit cycle context.
 - Add a password visibility control and a full-screen loading state during sign-in and app initialization.
 - Add unit coverage for billing-cycle order summaries and expand cross-browser auth, filter, search, and reduced-motion checks.

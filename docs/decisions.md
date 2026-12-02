@@ -179,6 +179,10 @@ Expose payment display settings in a dedicated Admin-only **Thanh Toán** tab. A
 
 Offer a **Tải ảnh QR** action beside the Viewer payment QR. Explain that the Viewer can save it and select it from the banking app's QR image/library picker. Keep the original full QR image; do not try to decode or modify it. If the browser cannot fetch the image for download, show a designed inline error with a second-device fallback.
 
+## 2026-11-23 — Separate QR for installment payment (v0.1.3 baseline)
+
+Keep the installment QR separate from ordinary Shopee debt payment. Admin can upload/replace the installment QR image; display its fixed 1,800,000 VND amount and transfer note as read-only information, without decoding or verifying the image. The v0.1.3 implementation stores a separate installment QR path and uses an Admin-guarded RPC. This is a single-setting baseline; v0.2.0's per-plan QR mapping is a later product decision recorded below.
+
 ## 2026-12-02 — v0.2.0 Viewer shell and per-plan installment QR
 
 Use a compact Viewer Overview with a clearly labeled “Xem chi tiết” area for Orders, Installments, and Reports; retain the Admin shell. There is exactly one Admin, so installment QR uploads publish immediately and no second-Admin review flow is required. Keep each installment plan paired with its own QR using stable plan identity. The installment QR amount is fixed at 1,800,000 VND and its note is read-only; display both separately from the plan's remaining balance. The app does not decode or verify the QR payload or destination. The customer has not decided what the UI should do when a plan has a positive remaining balance below 1,800,000 VND; leave that CTA behavior unresolved and do not infer a rule.
