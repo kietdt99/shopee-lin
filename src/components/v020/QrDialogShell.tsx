@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { X } from 'lucide-react'
 import './v020-presentation.css'
 
@@ -44,13 +45,14 @@ export function QrDialogShell({
   openImageAction,
   onClose,
 }: QrDialogShellProps) {
+  const titleId = useId()
   const hasImage = imageState === 'ready' && Boolean(imageUrl)
 
   return (
     <div className="v020-qr-backdrop">
-      <section className="v020-qr-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <section className="v020-qr-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="v020-qr-dialog__header">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button className="v020-qr-dialog__close" type="button" aria-label="Đóng" title="Đóng" onClick={onClose}>
             <X size={20} aria-hidden="true" />
           </button>
