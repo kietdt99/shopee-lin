@@ -16,6 +16,20 @@ import { QrDialogShell, type QrDialogImageState } from './components/v020/QrDial
 type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: '' } | { status: 'ready'; url: string }
 
+function isValidInstallmentQrSignedUrl(value: string | null | undefined): value is string {
+  if (!value) return false
+  try {
+    const url = new URL(value)
+    const signedObjectPrefix = '/storage/v1/object/sign/payment-qr/'
+    return (url.protocol === 'https:' || url.protocol === 'http:')
+      && url.pathname.startsWith(signedObjectPrefix)
+      && url.pathname.length > signedObjectPrefix.length
+      && Boolean(url.searchParams.get('token'))
+  } catch {
+    return false
+  }
+}
+
 type Tab = 'overview' | 'orders' | 'installments' | 'reports' | 'accounts' | 'payment-settings'
 
 const validTabs: Tab[] = ['overview', 'orders', 'installments', 'reports', 'accounts', 'payment-settings']
@@ -208,8 +222,8 @@ export default function App() {
       if (!plan.payment_qr_image_path) return [plan.id, { status: 'missing', url: '' } as const] as const
       try {
         const { data: signedQr, error: signedQrError } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
-        const url = signedQrError ? '' : (signedQr?.signedUrl ?? '')
-        return [plan.id, url ? { status: 'ready', url } as const : { status: 'error', url: '' } as const] as const
+        const url = signedQrError ? '' : signedQr?.signedUrl
+        return [plan.id, isValidInstallmentQrSignedUrl(url) ? { status: 'ready', url } as const : { status: 'error', url: '' } as const] as const
       } catch {
         return [plan.id, { status: 'error', url: '' } as const] as const
       }
@@ -238,9 +252,10 @@ export default function App() {
     setInstallmentQrStates((current) => ({ ...current, [planId]: { status: 'loading', url: '' } }))
     try {
       const { data, error } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
-      const signedUrl = error ? '' : (data?.signedUrl ?? '')
-      setInstallmentQrStates((current) => ({ ...current, [planId]: signedUrl ? { status: 'ready', url: signedUrl } : { status: 'error', url: '' } }))
-      return signedUrl
+      const signedUrl = error ? '' : data?.signedUrl
+      const validSignedUrl = isValidInstallmentQrSignedUrl(signedUrl)
+      setInstallmentQrStates((current) => ({ ...current, [planId]: validSignedUrl ? { status: 'ready', url: signedUrl } : { status: 'error', url: '' } }))
+      return validSignedUrl ? signedUrl : ''
     } catch {
       setInstallmentQrStates((current) => ({ ...current, [planId]: { status: 'error', url: '' } }))
       return ''
