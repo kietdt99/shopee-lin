@@ -1491,6 +1491,7 @@ function InstallmentQrDialog({ plan, imageUrl, onRefreshImage, onClose }: { plan
     imageAlt={`Ảnh QR thanh toán ${plan?.name ?? 'trả góp'}`}
     imageMessage={imageState === 'loading' ? 'Đang tải ảnh QR…' : imageState === 'error' ? qrConfigured ? 'QR đã được cấu hình nhưng hiện không lấy được ảnh. Hãy thử tải lại.' : 'Không tải được ảnh QR. Bạn có thể tải lại hoặc mở ảnh QR riêng.' : imageState === 'unavailable' ? 'Khoản này chưa có ảnh QR thanh toán.' : undefined}
     onImageError={() => setImageState('error')}
+    deviceHint="Trên điện thoại, lưu ảnh rồi chọn ảnh đó trong mục quét QR của ứng dụng ngân hàng."
     details={[
       { label: 'Còn lại của khoản này', value: formatVnd(remaining) },
       { label: 'Số tiền theo QR (cố định)', value: formatVnd(installmentTransferAmount) },

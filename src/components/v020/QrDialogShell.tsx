@@ -20,6 +20,7 @@ export type QrDialogShellProps = {
   onImageError?: () => void
   note?: string
   warning?: string
+  deviceHint?: string
   /** Caller-provided read-only label/value. The shell does not infer payment semantics. */
   detail?: { label: string; value: string }
   /** Multiple caller-provided values for cases such as balance vs fixed QR amount. */
@@ -44,6 +45,7 @@ export function QrDialogShell({
   onImageError,
   note,
   warning,
+  deviceHint,
   detail,
   details,
   downloadAction,
@@ -130,6 +132,7 @@ export function QrDialogShell({
             </p>
           )}
 
+          {deviceHint && <p className="v020-qr-dialog__device-hint" role="note">{deviceHint}</p>}
           {detailRows.map((item) => <dl className="v020-qr-dialog__detail" key={item.label}>
             <dt>{item.label}</dt>
             <dd>{item.value}</dd>

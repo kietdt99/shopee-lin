@@ -36,6 +36,7 @@
 .v020-qr-dialog__body { display: grid; justify-items: center; gap: 12px; min-width: 0; text-align: center; }
 .v020-qr-dialog__image { display: block; width: auto; height: auto; max-width: 100%; max-height: min(65dvh, 680px); border: 1px solid #e7e5e4; border-radius: 12px; object-fit: contain; }
 .v020-qr-dialog__image-state { margin: 0; color: #716b67; line-height: 1.45; }
+.v020-qr-dialog__device-hint { width: 100%; max-width: 48ch; margin: 0; padding: 10px 12px; border-radius: 10px; color: #5b514a; background: #f5f3f1; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
 .v020-qr-dialog__detail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid #eeecea; border-radius: 12px; background: #faf9f8; text-align: left; }
 .v020-qr-dialog__detail dt { color: #716b67; }
 .v020-qr-dialog__detail dd { margin: 0; color: #262626; font-weight: 750; text-align: right; }
