@@ -209,6 +209,6 @@ test('Admin assigns a QR to the selected plan and failed save keeps the active Q
 
   mock.failedRpcs.delete('update_installment_plan_qr')
   await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
-  await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /00000000-0000-4000-8000-000000000001/)
+  await expect(selectedCard.getByRole('img', { name: 'Xem trước QR Khoản màu lam' })).toHaveAttribute('src', /^blob:/)
   expect(mock.installmentSummary.find((plan) => plan.id === 'plan-cobalt-02')?.payment_qr_image_path).toMatch(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/)
 })

@@ -299,6 +299,21 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
       return
     }
 
+    if (url.pathname === '/rest/v1/rpc/update_installment_plan_qr' && method === 'POST') {
+      if (state.failedRpcs.has('update_installment_plan_qr')) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Plan QR update rejected' } })
+        return
+      }
+      const plan = state.installmentSummary.find((item) => item.id === body.p_plan_id)
+      if (!plan) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Installment plan not found' } })
+        return
+      }
+      plan.payment_qr_image_path = body.p_qr_image_path
+      await route.fulfill({ status: 204 })
+      return
+    }
+
     if (url.pathname === '/rest/v1/rpc/record_order_payment' && method === 'POST') {
       const paymentId = newId()
       let remaining = Number(body.p_amount)
