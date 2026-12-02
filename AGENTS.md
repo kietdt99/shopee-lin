@@ -20,6 +20,7 @@ Before starting delegated work, read the matching reusable playbook in `.agents/
 - Workbook/import work: `.agents/skills/data-migration/SKILL.md`
 - Tests, visual QA, and release verification: `.agents/skills/qa-playwright/SKILL.md`
 - Lead integration and review: `.agents/skills/tech-lead-review/SKILL.md`
+- UI/UX design guidance: `.agents/skills/ui-ux-pro-max/SKILL.md`; follow the ShopeeLin-specific limits in [`docs/ui-ux-pro-max-adoption.md`](docs/ui-ux-pro-max-adoption.md).
 
 Agents use the same repository and shared tool permissions. A playbook is a repeatable workflow and definition of done, not a separate credential or an authorization grant. The Tech Lead reviews every diff, checks shared-file conflicts, and reports unverified external gates explicitly.
 
