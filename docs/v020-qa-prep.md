@@ -20,13 +20,13 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 
 | Case | Fixture | Proposed expected observation |
 |---|---|---|
-| Multiple plans, isolated mapping | S25 Ultra remaining `18,000,000`; another plan remaining `5,000,000`; each record has a different QR | Render one card per plan in installment details; each card shows only its own balance and opens only the QR bound to that plan record/ID. Overview's S25 Ultra summary maps to that S25 Ultra record. |
-| Missing plan record or association | No installment plan, or a plan has no associated QR | Show explicit no-plan/QR-unavailable state; no substitute QR or aggregate balance. |
-| Ambiguous data mapping | A QR association cannot be resolved unambiguously to one plan record | Fail closed with an integrity/unavailable state; do not choose first/latest or match on model/display name. |
+| Multiple plans, isolated mapping | Two plans with distinct IDs, names, balances and QR paths | Render one card per plan in installment details; each card shows only its own balance and opens only the QR bound to that plan record/ID. Never use model/display-name matching. |
+| Missing plan QR | Plan exists but has no associated QR | Show explicit QR-unavailable state; no substitute QR or aggregate balance. |
+| Duplicate QR assignment | Attempt to attach one QR path to two plans | Database rejects the duplicate assignment; existing plan-to-QR associations remain unchanged. |
 | Positive balance at fixed amount | Remaining `1,800,000` | QR action is available; show fixed “Số tiền theo QR: 1.800.000 đ” separately from “Còn lại: 1.800.000 đ”. Do not show a decoded/external note line by default. |
 | Positive balance below fixed amount | Remaining `1,799,999` | QR action remains available at fixed `1,800,000` VND. Display both values clearly; note factually that transfer can exceed displayed remaining by `1` VND. Preserve the original image; do not imply automatic excess reconciliation or show a hardcoded S25U note. |
 | Positive minimal remainder | Remaining `1` | QR action remains available at fixed `1,800,000` VND; show fixed amount and balance separately with a neutral excess explanation. No automatic overpayment reconciliation is implied. |
-| Fully contributed | Remaining `0` | “Đã góp đủ”/approved localized equivalent and no QR action. |
+| Fully contributed | Remaining `0` | “Đã góp đủ”/localized equivalent and no QR action. |
 | Missing plan QR | Plan exists but no associated QR is configured | Explicit unavailable state and no payment-ready CTA. |
 | Admin replacement | Sole Admin replaces a plan's QR | Admin upload/publish takes effect immediately for that plan; ensure image association does not change other plans. No second-Admin approval, pending revision, or reviewer flow. |
 | Order debt semantics | Paid-status Shopee order without allocation; deleted/cancelled order; allocations; positive/negative ledger adjustments | Match documented outstanding formula; paid-on-Shopee does not imply debt-settled; deleted/cancelled orders excluded; allocation and adjustment signs are applied correctly |
@@ -35,15 +35,15 @@ All fixtures below use integer VND amounts. Each installment QR is bound directl
 
 ### Summary, navigation, and state coverage
 
-- Viewer sees distinct Shopee and S25 Ultra balances and corresponding payment actions in Overview; installment details render one separate card and QR action for each installment plan. Admin sees existing management workflows and payment settings.
+- Viewer sees Shopee debt separately from every installment plan's balance and matching payment action; installment details render one separate card and QR action for each plan. Admin sees existing management workflows and per-plan QR upload.
 - Order and installment debts never combine. Neither QR action writes payments, allocations, installment contributions, or settlement state.
-- Loading reserves card/QR dimensions; verify no first-screen layout shift after data arrives. Cover loaded, loading, error, empty/no-plan, missing QR, zero, ambiguous mapping integrity, and unavailable states. Do not invent a pending-review state for Admin QR replacement.
+- Loading reserves card/QR dimensions; verify no first-screen layout shift after data arrives. Cover loaded, loading, error, no-plan, missing QR, zero, and unavailable states. Do not invent a pending-review state for Admin QR replacement.
 - Each detail destination remains discoverable; direct query tabs, refresh, Back/Forward, and Viewer guards for Admin-only tabs retain current behavior after shell changes.
 - Summary labels/copy should follow the V020-01-approved semantics; do not freeze the planning suggestions as approved copy before that gate.
 
 ### Viewport assertions
 
-For valid Shopee and S25 Ultra QR fixtures with any positive S25 Ultra remaining balance, after the loaded state:
+For a valid Shopee QR and one or more configured installment plan QR fixtures with positive balances, after the loaded state:
 
 | CSS viewport | Proposed assertion |
 |---|---|
