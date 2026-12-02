@@ -410,7 +410,7 @@ export default function App() {
         </>}
         {isAdmin && <div className="sidebar-footer">
           <SidebarProfile profile={profile} onEdit={() => setShowDisplayName(true)} onSignOut={() => void signOut()} />
-          <span className="app-version">v0.1.3</span>
+          <span className="app-version">v0.2.0</span>
         </div>}
       </aside>
 
