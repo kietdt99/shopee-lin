@@ -32,6 +32,7 @@
 .v020-qr-dialog__header h2 { margin: 0; font-size: 1.2rem; }
 .v020-qr-dialog__close { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border: 1px solid transparent; border-radius: 10px; color: #625c58; background: transparent; cursor: pointer; }
 .v020-qr-dialog__close:hover { background: #f5f3f1; }
+.v020-qr-dialog:focus, .v020-qr-dialog__close:focus { outline: 2px solid #ee4d2d; outline-offset: 3px; }
 .v020-qr-dialog__body { display: grid; justify-items: center; gap: 12px; min-width: 0; text-align: center; }
 .v020-qr-dialog__image { display: block; width: auto; height: auto; max-width: 100%; max-height: min(65dvh, 680px); border: 1px solid #e7e5e4; border-radius: 12px; object-fit: contain; }
 .v020-qr-dialog__image-state { margin: 0; color: #716b67; line-height: 1.45; }

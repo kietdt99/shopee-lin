@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import './v020-presentation.css'
 
@@ -31,8 +31,8 @@ export type QrDialogShellProps = {
 }
 
 /**
- * Shared visual dialog shell. The caller owns image retrieval, capability checks,
- * action behavior, payment meaning, and focus lifecycle in its dialog manager.
+ * Shared dialog shell. The caller owns image retrieval, capability checks,
+ * action behavior, and payment meaning; this shell owns keyboard and focus lifecycle.
  */
 export function QrDialogShell({
   title,
@@ -51,15 +51,70 @@ export function QrDialogShell({
   onClose,
 }: QrDialogShellProps) {
   const titleId = useId()
+  const dialogRef = useRef<HTMLElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
   const hasImage = imageState === 'ready' && Boolean(imageUrl)
   const detailRows = details ?? (detail ? [detail] : [])
 
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeButtonRef.current?.focus()
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const focusableElements = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => element.getAttribute('aria-hidden') !== 'true')
+      if (focusableElements.length === 0) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+
+      const firstElement = focusableElements[0]
+      const lastElement = focusableElements[focusableElements.length - 1]
+      const activeElement = document.activeElement
+      if (!dialog.contains(activeElement)) {
+        event.preventDefault()
+        const nextElement = event.shiftKey ? lastElement : firstElement
+        nextElement.focus()
+      } else if (event.shiftKey && activeElement === firstElement) {
+        event.preventDefault()
+        lastElement.focus()
+      } else if (!event.shiftKey && activeElement === lastElement) {
+        event.preventDefault()
+        firstElement.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      const previousFocus = previousFocusRef.current
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [])
+
   return (
-    <div className="v020-qr-backdrop">
-      <section className="v020-qr-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="v020-qr-backdrop" role="presentation">
+      <section ref={dialogRef} className="v020-qr-dialog" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId}>
         <header className="v020-qr-dialog__header">
           <h2 id={titleId}>{title}</h2>
-          <button className="v020-qr-dialog__close" type="button" aria-label="Đóng" title="Đóng" onClick={onClose}>
+          <button ref={closeButtonRef} className="v020-qr-dialog__close" type="button" aria-label="Đóng" title="Đóng" onClick={onClose}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
