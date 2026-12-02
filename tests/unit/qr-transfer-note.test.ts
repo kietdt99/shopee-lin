@@ -11,6 +11,16 @@ describe('installment QR transfer note parser', () => {
     expect(parseQrTransferNote(payloadWithNote)).toEqual({ status: 'found', note: 'be Lin tra gop s25u' })
   })
 
+  it('rejects conflicting transfer notes instead of accepting the first one', () => {
+    const payload = '00020101021262200806NOTE_A0806NOTE_B'
+    expect(parseQrTransferNote(payload)).toEqual({ status: 'ambiguous', note: '' })
+  })
+
+  it('accepts repeated identical transfer notes as unambiguous', () => {
+    const payload = '00020101021262200806NOTE_A0806NOTE_A'
+    expect(parseQrTransferNote(payload)).toEqual({ status: 'found', note: 'NOTE_A' })
+  })
+
   it.each([
     ['payload without additional data', '000201010212'],
     ['additional data without subtag 08', '00020101021262060902ABCD'],
