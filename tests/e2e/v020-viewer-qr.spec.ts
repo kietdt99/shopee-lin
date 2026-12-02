@@ -1,4 +1,4 @@
-import { expect, mockSupabase, signIn, test, type MockInstallmentSummary } from './fixtures'
+import { expect, mockSupabase, signIn, test, type MockInstallmentSummary, type MockOrder } from './fixtures'
 import { createQrPng, createQrPngWithTransferNote, payloadWithNoTransferNote } from './qr-image-fixtures'
 
 const planFixtures: MockInstallmentSummary[] = [
@@ -230,11 +230,17 @@ test('Viewer QR dialog supports keyboard focus, Escape restore, and reduced moti
   await expect(payButton).toBeFocused()
 })
 
-test('Viewer overview and QR fit 320x568, 390x844, and desktop without horizontal overflow', async ({ page, expectNoHorizontalOverflow }) => {
+test('Viewer overview and QR fit target mobile and desktop viewports without horizontal overflow', async ({ page, expectNoHorizontalOverflow }) => {
   await mockSupabase(page, 'viewer', { installmentSummary: planFixtures })
   await signIn(page, 'viewer')
 
-  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 384, height: 854 },
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+    { width: 2560, height: 1440 },
+  ]) {
     await page.setViewportSize(viewport)
     await expectNoHorizontalOverflow()
     const card = page.locator('.v020-debt-card').filter({ hasText: 'Khoản màu hổ phách' })
@@ -244,6 +250,49 @@ test('Viewer overview and QR fit 320x568, 390x844, and desktop without horizonta
     await expect(dialog).toBeVisible()
     await expectNoHorizontalOverflow()
     await dialog.getByRole('button', { name: 'Đóng' }).click()
+  }
+})
+
+test('Viewer sees both debt cards and their payment actions in the first viewport at target sizes', async ({ page, expectNoHorizontalOverflow }) => {
+  const order: MockOrder = { id: 'first-screen-order', description: 'First-screen Shopee debt', placed_at: '2026-12-01', amount: 5_000, status: 'unpaid', billing_cycle_id: null }
+  await mockSupabase(page, 'viewer', {
+    orders: [order],
+    installmentSummary: [planFixtures[0]],
+    paymentSettings: { singleton: true, note: 'Shopee note', qr_image_path: 'admin/payment-qr.png', updated_at: '', updated_by: null },
+    signedQrImages: {
+      'admin/payment-qr.png': await createQrPngWithTransferNote('Shopee payment note'),
+      'viewer/qr-amber.png': await createQrPngWithTransferNote('Amber plan payment note'),
+    },
+  })
+  await signIn(page, 'viewer')
+
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 384, height: 854 },
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+    { width: 2560, height: 1440 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expectNoHorizontalOverflow()
+    const cards = [
+      page.locator('.v020-debt-card').filter({ has: page.getByRole('heading', { name: 'Dư nợ Shopee' }) }),
+      page.locator('.v020-debt-card').filter({ has: page.getByRole('heading', { name: 'Còn trả góp · Khoản màu hổ phách' }) }),
+    ]
+    for (const card of cards) {
+      const action = card.getByRole('button', { name: /Thanh Toán/ })
+      await expect(card).toBeVisible()
+      await expect(action).toBeVisible()
+      const bounds = await card.evaluate((element) => {
+        const card = element.getBoundingClientRect()
+        const action = element.querySelector('button')!.getBoundingClientRect()
+        return { cardTop: card.top, cardBottom: card.bottom, actionTop: action.top, actionBottom: action.bottom, viewportHeight: window.innerHeight }
+      })
+      expect(bounds.cardTop, `${viewport.width}x${viewport.height}: debt card must start in the first viewport`).toBeGreaterThanOrEqual(0)
+      expect(bounds.cardBottom, `${viewport.width}x${viewport.height}: debt card must fit in the first viewport`).toBeLessThanOrEqual(bounds.viewportHeight)
+      expect(bounds.actionTop, `${viewport.width}x${viewport.height}: payment action must start in the first viewport`).toBeGreaterThanOrEqual(0)
+      expect(bounds.actionBottom, `${viewport.width}x${viewport.height}: payment action must fit in the first viewport`).toBeLessThanOrEqual(bounds.viewportHeight)
+    }
   }
 })
 
