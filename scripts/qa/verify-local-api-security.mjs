@@ -132,6 +132,32 @@ async function runApiSecurityChecks({ apiUrl, publishableKey, password, adminEma
   }
   assert(Array.isArray(probePlans) && probePlans.length === 0, 'Per-plan QR authorization probe unexpectedly created a plan row.')
   console.log('PASS: Anonymous and Viewer per-plan QR updates are denied; Admin reaches invalid-path validation; no plan row or Storage object was written.')
+
+  const paymentQrProbePath = `/storage/v1/object/payment-qr/${viewerSession.user.id}/local-qa-${randomUUID()}.png`
+  const paymentQrProbeImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=', 'base64')
+  for (const [role, token] of [['Anonymous', undefined], ['Viewer', viewerSession.access_token]]) {
+    let uploadResponse
+    try {
+      uploadResponse = await fetch(`${apiUrl}${paymentQrProbePath}`, {
+        method: 'POST',
+        headers: {
+          apikey: publishableKey,
+          'content-type': 'image/png',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: paymentQrProbeImage,
+      })
+    } catch {
+      throw Object.assign(new Error(`${role} payment QR Storage authorization probe could not reach local Supabase; request details were suppressed.`), { safeToDisplay: true })
+    }
+    let uploadError = {}
+    try { uploadError = await uploadResponse.json() } catch { /* Keep failure output free of backend details. */ }
+    assert(
+      !uploadResponse.ok && /row-level security policy/i.test(uploadError.message ?? ''),
+      `${role} payment QR Storage upload must be denied by RLS; received HTTP ${uploadResponse.status}.`,
+    )
+  }
+  console.log('PASS: Anonymous and Viewer payment QR uploads are denied by Storage RLS; no probe object was written.')
 }
 
 try {
