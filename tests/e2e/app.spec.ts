@@ -392,8 +392,10 @@ test('Admin can only upload installment QR and save the fixed transfer details a
 
 test('Viewer sees separate installment QR with fixed transfer details and phone-save guidance', async ({ page, expectNoHorizontalOverflow }) => {
   const plan: MockInstallmentSummary = { id: 'plan-other-unique-id', name: 'Travel Plan', total_amount: 4_000_000, total_paid: 2_000_000, payment_qr_image_path: 'admin/travel-plan-qr.png' }
+  const qrImage = await createQrPngWithTransferNote('be Lin tra gop s25u')
   await mockSupabase(page, 'viewer', {
     installmentSummary: [plan],
+    signedQrImages: { 'admin/travel-plan-qr.png': qrImage },
     paymentSettings: {
       singleton: true,
       note: 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘',
@@ -844,6 +846,11 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
     ['2026-05-21', juneCycle.id],
     ['2026-12-21', januaryCycle.id],
   ])
+
+  await page.locator('.cycle-filter-select > summary').click()
+  await page.getByRole('checkbox', { name: 'Chọn Tất Cả Kỳ' }).uncheck()
+  await page.getByLabel('05.2026 (21/04/2026 – 20/05/2026)').check()
+  await page.getByRole('button', { name: 'Áp Dụng Bộ Lọc' }).click()
 
   const mayRow = page.locator('.order-row').filter({ hasText: 'Order on May 20' })
   await mayRow.getByRole('button', { name: 'Sửa Đơn' }).click()
