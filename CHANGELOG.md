@@ -1,10 +1,30 @@
 # Changelog
 
-## [0.1.3] — Unreleased
+## [0.2.0] — Unreleased
 
 ### Added
 
-- Add an Admin-uploaded installment QR and Viewer payment dialog showing its fixed 1,800,000 VND amount and `be Lin tra gop s25u` transfer content.
+- Replace the Viewer-first landing screen with separate Shopee debt and per-installment-plan balance cards, matching payment actions, and a compact “Xem chi tiết” area.
+- Add a distinct QR image association for every installment plan. Extract and display only the QR transfer note as read-only metadata; keep the fixed 1,800,000 VND QR amount separate from the remaining balance and warn before transfer when it exceeds the balance.
+- Support same-phone QR use with download/share guidance, browser sharing where supported, explicit fallback and retry states, and no claim that a downloaded image will appear in Gallery.
+- Add Admin per-plan QR selection/upload preview and preserve the currently configured QR when replacement validation or save fails.
+- Add the requested Add Order date label, raw-digit amount entry, immediate row/total refresh, and success/failure toast behavior.
+
+### Changed
+
+- Keep the Viewer navigation compact while preserving Orders, Installments, and Reports through “Xem chi tiết”; retain Admin navigation and workflows.
+- Add restrained motion with reduced-motion support and expand phone/tablet/desktop responsive and accessibility coverage.
+
+### Quality
+
+- Full E2E: 496 passed, 8 intentional performance skips, 0 failed; unit: 44/44; build and bundle budgets pass; local API/RLS and read-only per-plan QR catalog/ACL checks pass.
+- Production migration, hosted authorization/Storage verification, production smoke, and physical Android/banking-app verification remain outstanding.
+
+## [0.1.3] — 2026-11-23
+
+### Added
+
+- Add a separate Admin-configured installment QR and Viewer payment dialog. The 1,800,000 VND amount and transfer note are fixed display information; QR payload is not decoded or verified.
 - Show paid and unpaid totals for the applied order billing-cycle selection, with an explicit cycle context.
 - Add a password visibility control and a full-screen loading state during sign-in and app initialization.
 - Add unit coverage for billing-cycle order summaries and expand cross-browser auth, filter, search, and reduced-motion checks.

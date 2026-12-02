@@ -70,8 +70,14 @@ create table public.installment_plans (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   total_amount bigint not null check (total_amount > 0),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  payment_qr_image_path text,
+  payment_qr_updated_at timestamptz,
+  payment_qr_updated_by uuid references auth.users(id) on delete restrict
 );
+create unique index installment_plans_payment_qr_image_path_key
+  on public.installment_plans(payment_qr_image_path)
+  where payment_qr_image_path is not null;
 
 create table public.installment_payments (
   id uuid primary key default gen_random_uuid(),
@@ -363,7 +369,8 @@ create trigger on_auth_user_created
   for each row execute procedure public.handle_new_user();
 
 create or replace view public.installment_summary with (security_invoker = true) as
-select p.id, p.name, p.total_amount, coalesce(sum(ip.amount), 0)::bigint as total_paid
+select p.id, p.name, p.total_amount, coalesce(sum(ip.amount), 0)::bigint as total_paid,
+       p.payment_qr_image_path
 from public.installment_plans p
 left join public.installment_payments ip on ip.plan_id = p.id
 group by p.id;
@@ -830,6 +837,55 @@ end;
 $$;
 revoke all on function public.update_installment_payment_settings(text) from public, anon;
 grant execute on function public.update_installment_payment_settings(text) to authenticated;
+
+create or replace function public.update_installment_plan_qr(p_plan_id uuid, p_qr_image_path text)
+returns void language plpgsql security definer set search_path = pg_catalog, public, storage as $$
+declare
+  plan_updated boolean;
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Only an authenticated admin can update an installment plan QR';
+  end if;
+  if p_plan_id is null then
+    raise exception 'An installment plan is required';
+  end if;
+  if p_qr_image_path is null
+     or p_qr_image_path !~ ('^' || auth.uid()::text || '/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$') then
+    raise exception 'Installment plan QR image path is invalid';
+  end if;
+  if not exists (
+    select 1 from storage.objects o
+    where o.bucket_id = 'payment-qr'
+      and o.name = p_qr_image_path
+      and (storage.foldername(o.name))[1] = auth.uid()::text
+  ) then
+    raise exception 'Installment plan QR image upload was not found';
+  end if;
+  if exists (
+    select 1 from public.installment_plans p
+    where p.payment_qr_image_path = p_qr_image_path and p.id <> p_plan_id
+  ) then
+    raise exception 'This QR image is already assigned to another installment plan';
+  end if;
+
+  begin
+    update public.installment_plans
+    set payment_qr_image_path = p_qr_image_path,
+        payment_qr_updated_at = now(),
+        payment_qr_updated_by = auth.uid()
+    where id = p_plan_id;
+    plan_updated := found;
+  exception when unique_violation then
+    raise exception 'This QR image is already assigned to another installment plan'
+      using errcode = '23505';
+  end;
+  if not plan_updated then
+    raise exception 'Installment plan not found';
+  end if;
+end;
+$$;
+revoke all on function public.update_installment_plan_qr(uuid, text) from public, anon;
+grant execute on function public.update_installment_plan_qr(uuid, text) to authenticated;
 
 create or replace function public.update_my_profile(p_display_name text, p_avatar_path text)
 returns void language plpgsql security definer set search_path = pg_catalog, public as $$

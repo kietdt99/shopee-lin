@@ -58,10 +58,20 @@ test('Login and authenticated application surfaces pass automated accessibility 
 test('Viewer payment and order surfaces pass automated accessibility checks', async ({ page }) => {
   const findings: AccessibilityFinding[] = []
   await page.goto('/')
-  await mockSupabase(page, 'viewer')
+  await mockSupabase(page, 'viewer', {
+    orders: [{ id: 'axe-payment', description: 'Accessibility payment fixture', placed_at: '2026-12-01', amount: 5000, status: 'unpaid', billing_cycle_id: null }],
+    paymentSettings: {
+      singleton: true,
+      note: 'Accessibility payment note',
+      qr_image_path: 'admin/payment-qr.png',
+      installment_qr_image_path: null,
+      updated_at: '',
+      updated_by: null,
+    },
+  })
   await signIn(page, 'viewer')
 
-  await page.getByRole('button', { name: 'Thanh toán' }).click()
+  await page.getByRole('button', { name: 'Thanh Toán' }).click()
   await expect(page.getByRole('dialog', { name: 'Thanh toán' })).toBeVisible()
   findings.push(...await collectAccessibilityViolations(page, 'Viewer payment dialog'))
   await page.getByRole('button', { name: 'Đóng' }).click()

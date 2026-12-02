@@ -4,7 +4,7 @@ $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $localWorkspace = Join-Path $projectRoot 'supabase\local'
 $localSupabase = Join-Path $localWorkspace 'supabase'
 $migrationDir = Join-Path $localSupabase 'migrations'
-$supabaseCli = Join-Path $projectRoot 'node_modules\.bin\supabase-cli\supabase.exe'
+$supabaseCli = Join-Path $projectRoot 'node_modules\.bin\supabase.CMD'
 $configSource = Join-Path $projectRoot 'supabase\local-dev\config.toml'
 $schemaSource = Join-Path $projectRoot 'supabase\schema.sql'
 $financialRpcMigrationSource = Join-Path $projectRoot 'supabase\migrations\20261121130000_serialize_order_financial_rpcs.sql'
@@ -12,6 +12,7 @@ $softDeleteMigrationSource = Join-Path $projectRoot 'supabase\migrations\2026112
 $installmentGuardsMigrationSource = Join-Path $projectRoot 'supabase\migrations\20261122130000_installment_payment_guards.sql'
 $orderCompletionRulesMigrationSource = Join-Path $projectRoot 'supabase\migrations\20261122140000_enforce_order_completion_rules.sql'
 $profileAvatarMigrationSource = Join-Path $projectRoot 'supabase\migrations\20261122120000_profile_avatars.sql'
+$perPlanQrMigrationSource = Join-Path $projectRoot 'supabase\migrations\20261202110000_per_installment_plan_payment_qr.sql'
 $legacyImportSqlPath = Join-Path $projectRoot 'supabase\local\import_legacy.sql'
 $legacyImportApplySqlPath = Join-Path $projectRoot 'supabase\local\import_legacy_apply.sql'
 $legacyImportMarker = Join-Path $localWorkspace '.legacy-import-v1.applied'
@@ -96,6 +97,7 @@ Copy-Item -LiteralPath $softDeleteMigrationSource -Destination (Join-Path $migra
 Copy-Item -LiteralPath $profileAvatarMigrationSource -Destination (Join-Path $migrationDir '20261122120000_profile_avatars.sql') -Force
 Copy-Item -LiteralPath $installmentGuardsMigrationSource -Destination (Join-Path $migrationDir '20261122130000_installment_payment_guards.sql') -Force
 Copy-Item -LiteralPath $orderCompletionRulesMigrationSource -Destination (Join-Path $migrationDir '20261122140000_enforce_order_completion_rules.sql') -Force
+Copy-Item -LiteralPath $perPlanQrMigrationSource -Destination (Join-Path $migrationDir '20261202110000_per_installment_plan_payment_qr.sql') -Force
 
 $dockerCli = Get-Command docker -ErrorAction SilentlyContinue
 if (-not $dockerCli) {

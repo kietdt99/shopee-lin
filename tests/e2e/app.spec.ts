@@ -1,6 +1,7 @@
 import { test, expect, mockSupabase, signIn } from './fixtures'
 import type { Locator, Page } from '@playwright/test'
-import type { MockCycle, MockOrder } from './fixtures'
+import type { MockCycle, MockInstallmentSummary, MockOrder } from './fixtures'
+import { createQrPngWithTransferNote } from './qr-image-fixtures'
 
 function contrastRatio(first: string, second: string) {
   const luminance = (color: string) => {
@@ -118,7 +119,7 @@ test('sidebar is a distinct panel with profile and version in its footer', async
   const profile = sidebar.locator('.sidebar-profile')
   const profileName = sidebar.locator('.sidebar-profile-name')
   const profileRole = sidebar.locator('.sidebar-profile-role')
-  const version = sidebar.getByText('v0.1.3')
+  const version = sidebar.getByText(/^v\d+\.\d+\.\d+$/)
   await expect(sidebar).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(profile).toBeVisible()
   const profileAction = sidebar.getByRole('button', { name: 'Hồ Sơ' })
@@ -236,7 +237,8 @@ test('Admin can open account management and viewer does not see it', async ({ pa
 test('User can update own profile name while email remains read-only', async ({ page }) => {
   const mock = await mockSupabase(page, 'viewer')
   await signIn(page, 'viewer')
-  await expect(page.locator('.sidebar-profile-role')).toHaveText('Viewer')
+  await expect(page.locator('.viewer-account-control > summary small')).toHaveText('Viewer')
+  await page.locator('.viewer-account-control > summary').click()
   await page.getByRole('button', { name: 'Hồ Sơ' }).click()
   const dialog = page.getByRole('dialog', { name: 'Hồ Sơ' })
   const email = dialog.getByLabel('Email')
@@ -251,7 +253,7 @@ test('User can update own profile name while email remains read-only', async ({ 
   await dialog.getByLabel('Tên Hiển Thị').fill('Bé Lin Test UI')
   await dialog.getByRole('button', { name: 'Lưu Thay Đổi' }).click()
 
-  await expect(page.locator('.sidebar-profile-name')).toHaveText('Bé Lin Test UI')
+  await expect(page.locator('.viewer-account-control > summary strong')).toHaveText('Bé Lin Test UI')
   expect(mock.profiles.find((profile) => profile.id.endsWith('000000000002'))?.full_name).toBe('Bé Lin Test UI')
   expect(mock.requests.find((request) => request.path === '/rest/v1/rpc/update_my_profile')?.body).toEqual({ p_display_name: 'Bé Lin Test UI', p_avatar_path: null })
 })
@@ -287,13 +289,14 @@ test('Profile dialog remains open for inside clicks and closes from the backdrop
 
 test('Viewer cannot open payment settings and sees only the QR image and saved note', async ({ page, expectNoHorizontalOverflow }) => {
   const note = 'Chuyển khoản xong nhớ nhắn bé Kịt nhé 😘'
-  await mockSupabase(page, 'viewer', { paymentSettings: { singleton: true, note, qr_image_path: 'admin/payment-qr.svg', updated_at: '', updated_by: null } })
+  const order: MockOrder = { id: 'payment-qr-positive-debt', description: 'Shopee payment test order', placed_at: '2026-12-01', amount: 5000, status: 'unpaid', billing_cycle_id: null }
+  await mockSupabase(page, 'viewer', { orders: [order], paymentSettings: { singleton: true, note, qr_image_path: 'admin/payment-qr.svg', updated_at: '', updated_by: null } })
   await page.goto('/?tab=payment-settings')
   await signIn(page, 'viewer')
-  await expect(page.getByRole('button', { name: 'Tài Khoản' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
+  await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
+  await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
   await expect(page).toHaveURL(appRootUrl(page))
-  await page.getByRole('button', { name: 'Thanh toán' }).click()
+  await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
   const paymentDialog = page.getByRole('dialog', { name: 'Thanh toán' })
   await expect(paymentDialog).toBeVisible()
   const qrImage = paymentDialog.getByRole('img', { name: 'Ảnh QR thanh toán' })
@@ -347,56 +350,57 @@ test('Admin can upload a payment image and save a trimmed note that Viewer sees'
 
   const viewerContext = await browser.newContext({ viewport: page.viewportSize() ?? undefined })
   const viewerPage = await viewerContext.newPage()
-  await mockSupabase(viewerPage, 'viewer', { paymentSettings: mock.paymentSettings })
+  const order: MockOrder = { id: 'payment-note-positive-debt', description: 'Shopee payment test order', placed_at: '2026-12-01', amount: 5000, status: 'unpaid', billing_cycle_id: null }
+  await mockSupabase(viewerPage, 'viewer', { orders: [order], paymentSettings: mock.paymentSettings })
   await viewerPage.goto('/')
   await signIn(viewerPage, 'viewer')
-  await viewerPage.getByRole('button', { name: 'Thanh toán' }).click()
+  await viewerPage.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
   await expect(viewerPage.locator('.payment-note')).toHaveText(updatedNote)
   await viewerContext.close()
 })
 
 test('Admin can only upload installment QR and save the fixed transfer details as read-only', async ({ page }) => {
-  const mock = await mockSupabase(page, 'admin')
+  const plan: MockInstallmentSummary = { id: 'plan-unique-qr-target', name: 'Camera Plan', total_amount: 12_000_000, total_paid: 1_000_000, payment_qr_image_path: null }
+  const mock = await mockSupabase(page, 'admin', { installmentSummary: [plan] })
   await signIn(page, 'admin')
   await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
 
   const installmentSettings = page.locator('.installment-payment-settings')
-  await expect(installmentSettings.getByText('1.800.000 ₫')).toBeVisible()
-  await expect(installmentSettings.getByText('be Lin tra gop s25u')).toBeVisible()
-  await expect(installmentSettings.locator('input')).toHaveCount(1)
-  await expect(installmentSettings.getByRole('textbox')).toHaveCount(0)
+  const planSettings = installmentSettings.locator('.installment-qr-admin-card').filter({ hasText: 'Camera Plan' })
+  await expect(planSettings.getByText('1.800.000 ₫')).toBeVisible()
+  await expect(planSettings.locator('input[type="file"]')).toHaveCount(1)
+  await expect(planSettings.getByRole('textbox')).toHaveCount(0)
 
-  const pngDataUrl = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 128
-    canvas.height = 128
-    const context = canvas.getContext('2d')!
-    context.fillStyle = '#ee4d2d'
-    context.fillRect(0, 0, 128, 128)
-    return canvas.toDataURL('image/png')
-  })
-  await installmentSettings.getByLabel('Ảnh QR Trả Góp').setInputFiles({
+  const qrImage = await createQrPngWithTransferNote('be Lin tra gop s25u')
+  await planSettings.getByLabel('Ảnh QR cho Camera Plan').setInputFiles({
     name: 'installment-payment-qr.png',
     mimeType: 'image/png',
-    buffer: Buffer.from(pngDataUrl.split(',')[1], 'base64'),
+    buffer: qrImage,
   })
-  await installmentSettings.getByRole('button', { name: 'Lưu QR Trả Góp' }).click()
+  await expect(planSettings.getByText('Nội dung chuyển khoản (đọc từ QR)')).toBeVisible()
+  await expect(planSettings.getByText('be Lin tra gop s25u')).toBeVisible()
+  await planSettings.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
 
-  await expect.poll(() => mock.requests.some((request) => request.path === '/rest/v1/rpc/update_installment_payment_settings')).toBe(true)
-  const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_installment_payment_settings')
-  expect(update?.body).toEqual({ p_qr_image_path: expect.stringMatching(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/) })
-  expect(mock.paymentSettings.installment_qr_image_path).toBe(update?.body.p_qr_image_path)
-  expect(mock.paymentSettings.qr_image_path).toBeNull()
+  await expect.poll(() => mock.requests.some((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')).toBe(true)
+  const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')
+  expect(update?.body).toEqual({ p_plan_id: plan.id, p_qr_image_path: expect.stringMatching(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/) })
+  expect(mock.installmentSummary.find((item) => item.id === plan.id)?.payment_qr_image_path).toBe(update?.body.p_qr_image_path)
+  expect(mock.paymentSettings.installment_qr_image_path).toBeNull()
   expect(mock.requests.some((request) => request.method === 'POST' && request.path.includes('/object/payment-qr/'))).toBe(true)
+  await expect(planSettings.getByText('be Lin tra gop s25u')).toBeVisible()
 })
 
-test('Viewer sees separate installment QR with fixed transfer details and phone-save guidance', async ({ page, expectNoHorizontalOverflow }) => {
+test('Viewer sees separate installment QR with fixed transfer details and phone-use guidance', async ({ page, expectNoHorizontalOverflow }) => {
+  const plan: MockInstallmentSummary = { id: 'plan-other-unique-id', name: 'Travel Plan', total_amount: 4_000_000, total_paid: 2_000_000, payment_qr_image_path: 'admin/travel-plan-qr.png' }
+  const qrImage = await createQrPngWithTransferNote('be Lin tra gop s25u')
   await mockSupabase(page, 'viewer', {
+    installmentSummary: [plan],
+    signedQrImages: { 'admin/travel-plan-qr.png': qrImage },
     paymentSettings: {
       singleton: true,
       note: 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘',
       qr_image_path: 'admin/order-payment-qr.png',
-      installment_qr_image_path: 'admin/installment-payment-qr.png',
+      installment_qr_image_path: 'admin/legacy-singleton-installment-qr.png',
       updated_at: '',
       updated_by: null,
     },
@@ -404,14 +408,14 @@ test('Viewer sees separate installment QR with fixed transfer details and phone-
   await signIn(page, 'viewer')
   await page.getByRole('button', { name: 'Trả Góp' }).click()
 
-  await page.getByRole('button', { name: 'Thanh Toán Trả Góp' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Thanh Toán Trả Góp' })
-  await expect(dialog.getByRole('img', { name: 'Ảnh QR thanh toán trả góp' })).toHaveAttribute('src', /installment-payment-qr\.png/)
+  await page.getByRole('button', { name: 'Thanh Toán · QR 1.800.000 ₫' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Travel Plan' })
+  await expect(dialog.getByRole('img', { name: 'Ảnh QR thanh toán Travel Plan' })).toHaveAttribute('src', /travel-plan-qr\.png/)
   await expect(dialog.getByText('1.800.000 ₫')).toBeVisible()
-  await expect(dialog.getByText('be Lin tra gop s25u')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Tải ảnh QR' })).toBeVisible()
-  await expect(dialog.getByText(/lưu ảnh rồi chọn ảnh đó trong mục quét QR/)).toBeVisible()
   await expectNoHorizontalOverflow()
+  await expect(dialog.getByText(/Trên (?:Android|điện thoại),/)).toBeVisible()
+  await expect(dialog.getByText('be Lin tra gop s25u')).toBeVisible()
 })
 
 test('direct Orders restore waits for billing cycles before mounting the default period filter', async ({ page }) => {
@@ -536,23 +540,24 @@ for (const role of ['admin', 'viewer'] as const) {
     await expect(currentCycle.getByRole('heading', { name: /^\d{2}\.\d{4} \(\d{2}\/\d{2}\/\d{4} – \d{2}\/\d{2}\/\d{4}\)$/ })).toBeVisible()
     await expect(currentCycle.locator('.status-pill')).toHaveCount(0)
     await expect(page.getByText('Tổng đã thanh toán')).toHaveCount(0)
-    await expect(page.locator('.sidebar-profile-role')).toHaveText(role === 'admin' ? 'Admin' : 'Viewer')
+    if (role === 'admin') await expect(page.locator('.sidebar-profile-role')).toHaveText('Admin')
+    else await expect(page.locator('.viewer-account-control > summary small')).toHaveText('Viewer')
   })
 }
 
 test('Viewer overview payment action aligns responsively without overflow or overlap', async ({ page, expectNoHorizontalOverflow }) => {
-  await mockSupabase(page, 'viewer')
+  const order: MockOrder = { id: 'overview-positive-debt', description: 'Outstanding order for overview', placed_at: '2026-12-01', amount: 5000, status: 'unpaid', billing_cycle_id: null }
+  await mockSupabase(page, 'viewer', { orders: [order], paymentSettings: { singleton: true, note: 'Note', qr_image_path: 'admin/payment-qr.svg', updated_at: '', updated_by: null } })
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Tổng Quan' }).click()
   await expectNoHorizontalOverflow()
 
-  const card = page.locator('.balance-card')
-  const paymentAction = card.getByRole('button', { name: 'Thanh toán' })
+  const card = page.locator('.v020-debt-card').filter({ has: page.getByRole('heading', { name: 'Dư nợ Shopee' }) })
+  const paymentAction = card.getByRole('button', { name: 'Thanh Toán', exact: true })
   await expect(paymentAction).toBeVisible()
   const layout = await page.evaluate(() => {
-    const card = document.querySelector<HTMLElement>('.balance-card')!
-    const button = card.querySelector<HTMLElement>('.light-button')!
-    const description = card.querySelector<HTMLElement>(':scope > span')!
+    const card = document.querySelector<HTMLElement>('.v020-debt-card')!
+    const button = card.querySelector<HTMLElement>('.v020-debt-card__action')!
+    const description = card.querySelector<HTMLElement>('.v020-debt-card__support')!
     const rect = (element: Element) => {
       const { left, right, top, bottom, width, height } = element.getBoundingClientRect()
       return { left, right, top, bottom, width, height }
@@ -561,10 +566,8 @@ test('Viewer overview payment action aligns responsively without overflow or ove
       viewportWidth: window.innerWidth,
       card: rect(card),
       description: rect(description),
-      text: Array.from(card.querySelectorAll<HTMLElement>(':scope > p, :scope > strong, :scope > span')).map(rect),
+      text: Array.from(card.querySelectorAll<HTMLElement>('.v020-debt-card__title, .v020-debt-card__amount, .v020-debt-card__support')).map(rect),
       button: rect(button),
-      buttonGridColumn: getComputedStyle(button).gridColumnStart,
-      buttonJustifySelf: getComputedStyle(button).justifySelf,
     }
   })
 
@@ -577,13 +580,8 @@ test('Viewer overview payment action aligns responsively without overflow or ove
   expect(overlapsText).toBe(false)
 
   if (layout.viewportWidth <= 600) {
-    expect(layout.buttonGridColumn).toBe('1')
-    expect(layout.buttonJustifySelf).toBe('start')
     expect(layout.button.top).toBeGreaterThanOrEqual(layout.description.bottom)
-    expect(Math.abs(layout.button.left - layout.description.left)).toBeLessThanOrEqual(1)
   } else {
-    expect(layout.buttonGridColumn).toBe('2')
-    expect(layout.buttonJustifySelf).toBe('end')
     expect(layout.button.left).toBeGreaterThan(layout.card.left + layout.card.width / 2)
   }
 })
@@ -685,7 +683,7 @@ for (const role of ['admin', 'viewer'] as const) {
   test(`${role} sees the empty installment-plan state`, async ({ page }) => {
     await mockSupabase(page, role, { installmentSummary: [] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Trả Góp' }).click()
+    await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
 
     await expect(page.getByText('Chưa có khoản trả góp.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Tạo Khoản Trả Góp' })).toHaveCount(role === 'admin' ? 1 : 0)
@@ -780,6 +778,7 @@ test('Admin creates an installment plan, rejects overpayment in the dialog, and 
 test('Viewer profile avatar upload is private and email is read-only', async ({ page }) => {
   const mock = await mockSupabase(page, 'viewer')
   await signIn(page, 'viewer')
+  await page.locator('.viewer-account-control > summary').click()
   await page.getByRole('button', { name: 'Hồ Sơ' }).click()
   const dialog = page.getByRole('dialog', { name: 'Hồ Sơ' })
   await expect(dialog.getByLabel('Email')).not.toBeEditable()
@@ -835,7 +834,7 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
     await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
     const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
     await dialog.getByLabel('Mô Tả Đơn Hàng').fill(item.description)
-    await dialog.getByLabel('Ngày Đặt').fill(item.date)
+    await dialog.getByLabel('Ngày Giao').fill(item.date)
     await dialog.getByLabel('Số Tiền (VND)').fill('120000')
     await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
     await expect(page.getByText(item.description)).toBeVisible()
@@ -848,6 +847,11 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
     ['2026-12-21', januaryCycle.id],
   ])
 
+  await page.locator('.cycle-filter-select > summary').click()
+  await page.getByRole('checkbox', { name: 'Chọn Tất Cả Kỳ' }).uncheck()
+  await page.getByLabel('05.2026 (21/04/2026 – 20/05/2026)').check()
+  await page.getByRole('button', { name: 'Áp Dụng Bộ Lọc' }).click()
+
   const mayRow = page.locator('.order-row').filter({ hasText: 'Order on May 20' })
   await mayRow.getByRole('button', { name: 'Sửa Đơn' }).click()
   const editDialog = page.getByRole('dialog', { name: 'Sửa Đơn Hàng' })
@@ -856,6 +860,131 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
   await expect(mayRow.getByText('135.000')).toBeVisible()
   const update = mock.requests.find((request) => request.path.endsWith('/update_order'))
   expect(update?.body).toMatchObject({ p_description: 'Order on May 20', p_placed_at: '2026-05-20', p_amount: 135000, p_billing_cycle_id: mayCycle.id })
+})
+
+test('Admin immediately sees a new order in rows, cycle totals, sorting, and filters without reloading', async ({ page }) => {
+  const initialOrders: MockOrder[] = [
+    { id: 'refresh-existing-unpaid', description: 'Existing unpaid order', placed_at: '2026-05-15', amount: 1000, status: 'unpaid', billing_cycle_id: mayCycle.id },
+    { id: 'refresh-existing-paid', description: 'May paid order', placed_at: '2026-05-16', amount: 500, status: 'paid', billing_cycle_id: mayCycle.id },
+    { id: 'refresh-june-paid', description: 'June paid searchable order', placed_at: '2026-05-22', amount: 750, status: 'paid', billing_cycle_id: juneCycle.id },
+  ]
+  const mock = await mockSupabase(page, 'admin', {
+    orders: initialOrders,
+    cycles: [mayCycle, juneCycle],
+    payments: [
+      { id: 'refresh-payment-may', paid_at: '2026-05-18', amount: 500, note: 'May payment' },
+      { id: 'refresh-payment-june', paid_at: '2026-05-22', amount: 750, note: 'June payment' },
+    ],
+    allocations: [
+      { payment_id: 'refresh-payment-may', order_id: 'refresh-existing-paid', amount: 500 },
+      { payment_id: 'refresh-payment-june', order_id: 'refresh-june-paid', amount: 750 },
+    ],
+    responseDelays: { orders: 120 },
+  })
+  await page.goto('/')
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+
+  const summary = page.locator('.cycle-payment-summary')
+  const paidTotal = summary.locator('.cycle-payment-metric').nth(0).locator('strong')
+  const unpaidTotal = summary.locator('.cycle-payment-metric').nth(1).locator('strong')
+  await expect(summary).toContainText('06.2026')
+  await expect(paidTotal).toHaveText('750 ₫')
+  await expect(unpaidTotal).toHaveText('0 ₫')
+
+  const search = page.getByRole('combobox', { name: 'Tìm Kiếm Đơn Hàng' })
+  await search.fill('June paid searchable order')
+  await search.press('Enter')
+  await expect(page.locator('.order-row')).toHaveCount(1)
+  await page.locator('.status-filter-select > summary').click()
+  await page.getByRole('checkbox', { name: 'Đã Thanh Toán', exact: true }).check()
+  await page.getByRole('button', { name: 'Áp Dụng Bộ Lọc' }).click()
+  const mobileSort = page.locator('#orders-mobile-sort-field')
+  if (await mobileSort.isVisible()) {
+    await mobileSort.selectOption('amount')
+    await page.getByRole('button', { name: 'Đổi Sang Giảm Dần' }).click()
+  } else {
+    await page.getByRole('button', { name: 'Sắp Xếp Theo Số Tiền' }).click()
+    await page.getByRole('button', { name: 'Sắp Xếp Theo Số Tiền' }).click()
+  }
+
+  const createdDescription = 'Newly created order appears immediately'
+  await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
+  await dialog.getByLabel('Mô Tả Đơn Hàng').fill(createdDescription)
+  await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
+  await dialog.getByLabel('Số Tiền (VND)').fill('4000')
+  const postCountBeforeSave = mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/orders').length
+  await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
+
+  const createdRow = page.locator('.order-row').filter({ hasText: createdDescription })
+  await expect(createdRow).toBeVisible()
+  await expect(createdRow).toContainText('4.000')
+  await expect(createdRow.locator('td').nth(4)).toContainText('05.2026')
+  await expect(summary).toContainText('05.2026')
+  await expect(paidTotal).toHaveText('500 ₫')
+  await expect(unpaidTotal).toHaveText('5.000 ₫')
+
+  const postIndex = mock.requests.findIndex((request, index) => index >= 0 && request.method === 'POST' && request.path === '/rest/v1/orders')
+  expect(postIndex).toBeGreaterThanOrEqual(0)
+  expect(mock.requests.slice(postIndex + 1).some((request) => request.method === 'GET' && request.path === '/rest/v1/orders')).toBe(true)
+  expect(mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/orders')).toHaveLength(postCountBeforeSave + 1)
+  expect(mock.requests.find((request) => request.method === 'POST' && request.path === '/rest/v1/orders')?.body).toMatchObject({
+    description: createdDescription,
+    placed_at: '2026-05-19',
+    amount: 4000,
+    billing_cycle_id: mayCycle.id,
+  })
+
+  await expect(search).toHaveValue('')
+  await expect(page.locator('.status-filter-select > summary')).toContainText('Tất Cả')
+  await expect(page.locator('.order-row')).toHaveCount(3)
+  await expect(page.locator('.order-row').first()).toContainText(createdDescription)
+  await expect(page.locator('.order-row').last()).toContainText('May paid order')
+  if (!await mobileSort.isVisible()) await expect(page.getByRole('button', { name: 'Sắp Xếp Theo Số Tiền' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: 'Vừa thêm 1 đơn hàng mới' })).toBeVisible()
+})
+
+test('Admin sees an accessible failure toast and no false success when an order save fails', async ({ page }) => {
+  const mock = await mockSupabase(page, 'admin', { cycles: [mayCycle], failOrderInsert: true })
+  await page.goto('/')
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
+  const failedDescription = 'Order insert failure should not be reported as success'
+  await dialog.getByLabel('Mô Tả Đơn Hàng').fill(failedDescription)
+  await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
+  await dialog.getByLabel('Số Tiền (VND)').fill('4000')
+  await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
+
+  await expect(page.locator('.order-row').filter({ hasText: failedDescription })).toHaveCount(0)
+  expect(mock.orders).toHaveLength(0)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('alert').filter({ hasText: 'Thêm đơn hàng không thành công, vui lòng thử lại.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Vừa thêm 1 đơn hàng mới' })).toHaveCount(0)
+})
+
+test('Admin order save failure while creating its cycle does not submit an orphan order', async ({ page }) => {
+  const mock = await mockSupabase(page, 'admin', { failBillingCycleInsert: true })
+  await page.goto('/')
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
+  const failedDescription = 'Order must not save without its billing cycle'
+  await dialog.getByLabel('Mô Tả Đơn Hàng').fill(failedDescription)
+  await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
+  await dialog.getByLabel('Số Tiền (VND)').fill('4000')
+  await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
+
+  await expect(page.locator('.order-row').filter({ hasText: failedDescription })).toHaveCount(0)
+  expect(mock.requests.some((request) => request.method === 'POST' && request.path === '/rest/v1/orders')).toBe(false)
+  expect(mock.orders).toHaveLength(0)
+  await expect(dialog).toBeHidden({ timeout: 20_000 })
+  await expect(page.getByRole('alert').filter({ hasText: 'Thêm đơn hàng không thành công, vui lòng thử lại.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Vừa thêm 1 đơn hàng mới' })).toHaveCount(0)
 })
 
 test('Orders table puts selection first, shows cycle after amount, and marks required fields', async ({ page, expectNoHorizontalOverflow }) => {
@@ -898,7 +1027,7 @@ test('Orders table puts selection first, shows cycle after amount, and marks req
   const createTitles = createDialog.locator('.label-title')
   await expect(createTitles).toHaveCount(3)
   for (let index = 0; index < 3; index += 1) await expectRequiredMarkerInline(createTitles.nth(index))
-  for (const label of ['Mô Tả Đơn Hàng', 'Ngày Đặt', 'Số Tiền (VND)']) await expect(createDialog.getByLabel(label)).toHaveAttribute('required', '')
+  for (const label of ['Mô Tả Đơn Hàng', 'Ngày Giao', 'Số Tiền (VND)']) await expect(createDialog.getByLabel(label)).toHaveAttribute('required', '')
   await expect(createDialog.getByLabel('Đơn Hàng Shopee (Không Bắt Buộc)')).not.toHaveAttribute('required', '')
   await createDialog.getByRole('button', { name: 'Đóng' }).click()
 
@@ -908,7 +1037,7 @@ test('Orders table puts selection first, shows cycle after amount, and marks req
   const editTitles = editDialog.locator('.label-title')
   await expect(editTitles).toHaveCount(3)
   for (let index = 0; index < 3; index += 1) await expectRequiredMarkerInline(editTitles.nth(index))
-  for (const label of ['Mô Tả Đơn Hàng', 'Ngày Đặt', 'Số Tiền (VND)']) await expect(editDialog.getByLabel(label)).toHaveAttribute('required', '')
+  for (const label of ['Mô Tả Đơn Hàng', 'Ngày Giao', 'Số Tiền (VND)']) await expect(editDialog.getByLabel(label)).toHaveAttribute('required', '')
   await expect(editDialog.getByLabel('Đơn Hàng Shopee (Không Bắt Buộc)')).not.toHaveAttribute('required', '')
   await editDialog.getByRole('button', { name: 'Đóng' }).click()
 
@@ -1039,7 +1168,7 @@ test('reducing motion keeps an open filter and its content usable, then saves fr
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel('Mô Tả Đơn Hàng')).toBeVisible()
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill('Saved with reduced motion')
-  await dialog.getByLabel('Ngày Đặt').fill('2026-05-05')
+  await dialog.getByLabel('Ngày Giao').fill('2026-05-05')
   await dialog.getByLabel('Số Tiền (VND)').fill('2500')
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
   await expect(page.locator('.order-row').filter({ hasText: 'Saved with reduced motion' })).toBeVisible()
@@ -1325,8 +1454,8 @@ test('Viewer cannot open either Admin-only tab through a crafted URL', async ({ 
 
   const expectSafeOverview = async () => {
     await expect(page.getByRole('button', { name: 'Tổng Quan', exact: true })).toHaveClass(/active/)
-    await expect(page.getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
+    await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
+    await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Quản Lý Tài Khoản' })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Thiết Lập Thanh Toán' })).toHaveCount(0)
     await expect(page).toHaveURL((url) =>
@@ -1438,7 +1567,7 @@ test('Paid orders cannot be selected again; historical partial allocations stay 
 
   await historicalRow.getByRole('button', { name: 'Sửa Đơn' }).click()
   const dialog = page.getByRole('dialog', { name: 'Sửa Đơn Hàng' })
-  await expect(dialog.getByLabel('Ngày Đặt')).toBeDisabled()
+  await expect(dialog.getByLabel('Ngày Giao')).toBeDisabled()
   await expect(dialog.getByLabel('Số Tiền (VND)')).toBeDisabled()
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill('Historical allocation description corrected')
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()

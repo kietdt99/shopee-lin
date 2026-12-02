@@ -1,4 +1,4 @@
-import { test, expect, mockSupabase, signIn } from './fixtures'
+import { test, expect, mockSupabase, signIn, type MockOrder } from './fixtures'
 
 const configuredQr = {
   singleton: true as const,
@@ -10,8 +10,17 @@ const configuredQr = {
 
 async function openViewerPaymentDialog(page: import('@playwright/test').Page) {
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Thanh toán' }).click()
+  await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
   return page.getByRole('dialog', { name: 'Thanh toán' })
+}
+
+const positiveDebtOrder: MockOrder = {
+  id: 'order-qr-download-positive-debt',
+  description: 'Order for Shopee QR download',
+  placed_at: '2026-12-01',
+  amount: 5_000,
+  status: 'unpaid',
+  billing_cycle_id: null,
 }
 
 for (const { mimeType, extension } of [
@@ -20,7 +29,7 @@ for (const { mimeType, extension } of [
   { mimeType: 'image/webp', extension: 'webp' },
 ]) {
   test(`Viewer downloads the configured ${mimeType} QR from its signed URL with a stable filename`, async ({ page }) => {
-    await mockSupabase(page, 'viewer', { paymentSettings: configuredQr })
+    await mockSupabase(page, 'viewer', { orders: [positiveDebtOrder], paymentSettings: configuredQr })
     let fetchedUrl = ''
     await page.route('http://127.0.0.1:54321/storage/v1/object/sign/payment-qr/**', async (route) => {
       if (route.request().method() !== 'GET' || route.request().resourceType() !== 'fetch') return route.fallback()
@@ -50,18 +59,19 @@ for (const { mimeType, extension } of [
 }
 
 test('Viewer without a configured QR sees a useful empty state and no download action', async ({ page }) => {
-  await mockSupabase(page, 'viewer', { paymentSettings: { ...configuredQr, qr_image_path: null } })
+  await mockSupabase(page, 'viewer', { orders: [positiveDebtOrder], paymentSettings: { ...configuredQr, qr_image_path: null } })
   const configuredPort = Number(process.env.PLAYWRIGHT_PORT_BASE) || 4173
   await page.goto(`http://127.0.0.1:${configuredPort + 2}/`)
 
-  const dialog = await openViewerPaymentDialog(page)
-  await expect(dialog.getByText('Chưa có ảnh QR thanh toán.')).toBeVisible()
-  await expect(dialog.getByRole('img', { name: 'Ảnh QR thanh toán' })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Tải ảnh QR' })).toHaveCount(0)
+  await signIn(page, 'viewer')
+  const debtCard = page.locator('.v020-debt-card').filter({ has: page.getByRole('heading', { name: 'Dư nợ Shopee' }) })
+  await expect(debtCard.getByText('Chưa có ảnh QR thanh toán.')).toBeVisible()
+  await expect(debtCard.getByRole('button', { name: 'Thanh Toán', exact: true })).toBeDisabled()
+  await expect(page.getByRole('dialog', { name: 'Thanh toán' })).toHaveCount(0)
 })
 
 test('Viewer sees an accessible error when QR download fails', async ({ page }) => {
-  await mockSupabase(page, 'viewer', { paymentSettings: configuredQr })
+  await mockSupabase(page, 'viewer', { orders: [positiveDebtOrder], paymentSettings: configuredQr })
   await page.route('http://127.0.0.1:54321/storage/v1/object/sign/payment-qr/**', async (route) => {
     if (route.request().method() !== 'GET' || route.request().resourceType() !== 'fetch') return route.fallback()
     await route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'unavailable' })

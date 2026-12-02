@@ -27,7 +27,7 @@ type MockPayment = { id: string; paid_at: string; amount: number; note: string |
 type MockAllocation = { payment_id: string; order_id: string; amount: number }
 type MockClosing = { billing_cycle_id: string; opening_balance: number; purchase_total: number; payment_total: number; adjustment_total: number; closing_balance: number; next_opening_before: number | null }
 type MockLedgerEntry = { id: string; billing_cycle_id: string; entry_date: string; kind: string; amount: number; description: string }
-type MockInstallmentSummary = { id: string; name: string; total_amount: number; total_paid: number }
+export type MockInstallmentSummary = { id: string; name: string; total_amount: number; total_paid: number; payment_qr_image_path?: string | null }
 type MockInstallmentPayment = { id: string; plan_id: string; paid_at: string; amount: number; note: string | null }
 type MockPaymentSettings = { singleton: true; note: string; qr_image_path: string | null; installment_qr_image_path?: string | null; updated_at: string; updated_by: string | null }
 type MockSeed = {
@@ -41,6 +41,12 @@ type MockSeed = {
   installmentPayments?: MockInstallmentPayment[]
   paymentSettings?: MockPaymentSettings
   responseDelays?: Record<string, number>
+  failRpc?: string[]
+  failOrderInsert?: boolean
+  failBillingCycleInsert?: boolean
+  signedUrlFailures?: Record<string, number>
+  emptySignedUrls?: string[]
+  signedQrImages?: Record<string, Uint8Array>
 }
 
 const userIds: Record<TestRole, string> = {
@@ -103,6 +109,10 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
     },
     storageObjects: new Set<string>(),
     requests: [] as { method: string; path: string; query: string; body: any }[],
+    failedRpcs: new Set(seed.failRpc ?? []),
+    signedUrlFailures: new Map(Object.entries(seed.signedUrlFailures ?? [])),
+    emptySignedUrls: new Set(seed.emptySignedUrls ?? []),
+    signedQrImages: new Map(Object.entries(seed.signedQrImages ?? [])),
   }
   let nextId = 1
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
@@ -162,9 +172,17 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
             : sortedOrders
         }
         if (method === 'POST') {
+          if (seed.failOrderInsert) {
+            await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Mock order insert failure' } })
+            return
+          }
           const order = { id: newId(), status: 'unpaid', ...body } as MockOrder
           state.orders.push(order)
-          await route.fulfill({ status: 201 })
+          await route.fulfill({
+            status: 201,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'content-range': '0-0/1' },
+            json: order,
+          })
           return
         }
         if (method === 'DELETE') {
@@ -179,6 +197,10 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
           const cycle = label ? state.cycles.find((item) => item.label === label) : undefined
           data = label ? cycle ?? null : [...state.cycles].sort((a, b) => b.starts_on.localeCompare(a.starts_on))
         } else if (method === 'POST') {
+          if (seed.failBillingCycleInsert) {
+            await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Mock billing cycle insert failure' } })
+            return
+          }
           const cycle = { id: newId(), status: 'open', opening_balance: 0, ...body } as MockCycle
           state.cycles.push(cycle)
           await route.fulfill({
@@ -234,16 +256,30 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
       const parts = url.pathname.split('/').filter(Boolean)
       if (method === 'POST' && parts[3] === 'sign' && parts[4] === 'payment-qr') {
         const objectPath = decodeURIComponent(parts.slice(5).join('/'))
-        await route.fulfill({ status: 200, json: { signedURL: `/object/sign/payment-qr/${objectPath}?token=mock` } })
+        const failuresRemaining = state.signedUrlFailures.get(objectPath) ?? 0
+        if (failuresRemaining > 0) {
+          state.signedUrlFailures.set(objectPath, failuresRemaining - 1)
+          await route.fulfill({ status: 400, json: { message: 'Mock signed URL failure' } })
+          return
+        }
+        await route.fulfill({ status: 200, json: state.emptySignedUrls.has(objectPath) ? {} : { signedURL: `/object/sign/payment-qr/${objectPath}?token=mock` } })
         return
       }
       if (method === 'GET' && parts[3] === 'sign' && parts[4] === 'payment-qr') {
+        const objectPath = decodeURIComponent(parts.slice(5).join('/'))
+        const image = state.signedQrImages.get(objectPath)
+        if (image) {
+          await route.fulfill({ status: 200, contentType: 'image/png', body: image })
+          return
+        }
         await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="white"/><path d="M20 20h280v280H20z" fill="none" stroke="#ee4d2d" stroke-width="8"/></svg>' })
         return
       }
       if (method === 'POST' && parts[3] === 'payment-qr') {
         const objectPath = decodeURIComponent(parts.slice(4).join('/'))
         state.storageObjects.add(objectPath)
+        const uploadedImage = request.postDataBuffer()
+        if (uploadedImage?.byteLength) state.signedQrImages.set(objectPath, uploadedImage)
         await route.fulfill({ status: 200, json: { Key: `payment-qr/${objectPath}` } })
         return
       }
@@ -283,6 +319,21 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
         updated_at: new Date().toISOString(),
         updated_by: userId,
       }
+      await route.fulfill({ status: 204 })
+      return
+    }
+
+    if (url.pathname === '/rest/v1/rpc/update_installment_plan_qr' && method === 'POST') {
+      if (state.failedRpcs.has('update_installment_plan_qr')) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Plan QR update rejected' } })
+        return
+      }
+      const plan = state.installmentSummary.find((item) => item.id === body.p_plan_id)
+      if (!plan) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Installment plan not found' } })
+        return
+      }
+      plan.payment_qr_image_path = body.p_qr_image_path
       await route.fulfill({ status: 204 })
       return
     }

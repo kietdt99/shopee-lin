@@ -11,16 +11,16 @@ test('Hosted login form rejects an invalid password', async ({ page }) => {
   await expect(page.getByText('Email hoặc mật khẩu chưa đúng.')).toBeVisible()
 })
 
-test('Viewer sees the payment QR fallback when recipient details are unconfigured', async ({ page }) => {
+test('Viewer sees the no-QR fallback and cannot open payment without a configured image', async ({ page }) => {
   await mockSupabase(page, 'viewer')
   await page.goto('/')
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Thanh toán' }).click()
 
-  const paymentDialog = page.getByRole('dialog', { name: 'Thanh toán' })
-  await expect(paymentDialog.getByText('Chưa có ảnh QR thanh toán.')).toBeVisible()
-  await expect(paymentDialog.locator('img')).toHaveCount(0)
-  await expect(paymentDialog.locator('.payment-note')).toHaveText('Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘')
-  await expect(paymentDialog.getByText('Chưa cấu hình tên người nhận')).toHaveCount(0)
-  await expect(paymentDialog.getByText(/Chưa cấu hình số tài khoản/)).toHaveCount(0)
+  const card = page.locator('.v020-debt-card').filter({ hasText: 'Dư nợ Shopee' })
+  await expect(card.getByText('Chưa có ảnh QR thanh toán.')).toBeVisible()
+  await expect(card.locator('img')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'Thanh Toán' })).toBeDisabled()
+  await expect(page.getByRole('dialog', { name: 'Thanh toán' })).toHaveCount(0)
+  await expect(page.getByText('Chưa cấu hình tên người nhận')).toHaveCount(0)
+  await expect(page.getByText(/Chưa cấu hình số tài khoản/)).toHaveCount(0)
 })
