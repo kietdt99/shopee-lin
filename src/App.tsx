@@ -9,6 +9,11 @@ import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { ProfileAvatar } from './ProfileAvatar'
 import defaultAvatar from './avatar-default.svg'
 import type { InstallmentPlan, Order, Payment, PaymentSettings, Profile } from './types'
+import { DebtSummaryCard } from './components/v020/DebtSummaryCard'
+import { DebtSummaryGrid } from './components/v020/DebtSummaryGrid'
+import { QrDialogShell, type QrDialogImageState } from './components/v020/QrDialogShell'
+
+type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 
 type Tab = 'overview' | 'orders' | 'installments' | 'reports' | 'accounts' | 'payment-settings'
 
@@ -35,7 +40,6 @@ const fallbackPaymentQrUrl = payeeName && payeeAccount
   : ''
 const defaultPaymentNote = 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘'
 const installmentTransferAmount = 1_800_000
-const installmentTransferContent = 'be Lin tra gop s25u'
 const localSupabaseUrl = (() => {
   if (!import.meta.env.DEV || import.meta.env.VITE_LOCAL_LOGIN_SHORTCUTS !== 'true' || !import.meta.env.VITE_LOCAL_DEV_PASSWORD) return false
   try {
@@ -87,10 +91,11 @@ export default function App() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>({ singleton: true, note: defaultPaymentNote, qr_image_path: null, installment_qr_image_path: null, updated_at: '', updated_by: null })
   const [paymentQrUrl, setPaymentQrUrl] = useState(fallbackPaymentQrUrl)
-  const [installmentPaymentQrUrl, setInstallmentPaymentQrUrl] = useState('')
-  const [plans, setPlans] = useState<InstallmentPlan[]>([])
+  const [installmentQrUrls, setInstallmentQrUrls] = useState<Record<string, string>>({})
+  const [plans, setPlans] = useState<InstallmentPlanWithQr[]>([])
   const [tab, setTab] = useState<Tab>(() => tabFromUrl(new URL(window.location.href)))
   const [showPayCard, setShowPayCard] = useState(false)
+  const [payingInstallmentPlanId, setPayingInstallmentPlanId] = useState<string | null>(null)
   const [showDisplayName, setShowDisplayName] = useState(false)
   const [cycles, setCycles] = useState<any[]>([])
   const [allocations, setAllocations] = useState<OrderPaymentAllocation[]>([])
@@ -149,7 +154,7 @@ export default function App() {
       setProfile(null)
       setPaymentSettings({ singleton: true, note: defaultPaymentNote, qr_image_path: null, installment_qr_image_path: null, updated_at: '', updated_by: null })
       setPaymentQrUrl(fallbackPaymentQrUrl)
-      setInstallmentPaymentQrUrl('')
+      setInstallmentQrUrls({})
       setLoading(false)
       return
     }
@@ -159,7 +164,7 @@ export default function App() {
       client.from('profiles').select('id,email,full_name,role').order('role').order('full_name'),
       client.from('orders').select('id,placed_at,description,notes,shopee_order_url,amount,status,billing_cycle_id,deleted_at').order('placed_at', { ascending: false }),
       client.from('payments').select('id,paid_at,amount,note').order('paid_at', { ascending: false }),
-      client.from('installment_summary').select('id,name,total_amount,total_paid'),
+      client.from('installment_summary').select('id,name,total_amount,total_paid,payment_qr_image_path'),
       client.from('billing_cycles').select('*').order('starts_on', { ascending: false }),
       client.from('installment_payments').select('*').order('paid_at', { ascending: false }),
       client.from('payment_allocations').select('payment_id,order_id,amount'),
@@ -193,16 +198,17 @@ export default function App() {
     } else {
       setPaymentQrUrl(fallbackPaymentQrUrl)
     }
-    if (loadedPaymentSettings.installment_qr_image_path) {
-      const { data: signedQr, error: signedQrError } = await client.storage.from('payment-qr').createSignedUrl(loadedPaymentSettings.installment_qr_image_path, 60 * 60 * 24)
-      setInstallmentPaymentQrUrl(signedQrError ? '' : (signedQr?.signedUrl ?? ''))
-    } else {
-      setInstallmentPaymentQrUrl('')
-    }
+    const loadedPlans = (planResult.data ?? []) as InstallmentPlanWithQr[]
+    const signedPlanQrEntries = await Promise.all(loadedPlans.map(async (plan) => {
+      if (!plan.payment_qr_image_path) return [plan.id, ''] as const
+      const { data: signedQr, error: signedQrError } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
+      return [plan.id, signedQrError ? '' : (signedQr?.signedUrl ?? '')] as const
+    }))
+    setInstallmentQrUrls(Object.fromEntries(signedPlanQrEntries))
     setAccounts((accountResult.data ?? []) as Profile[])
     setOrders((orderResult.data ?? []) as Order[])
     setPayments((paymentResult.data ?? []) as Payment[])
-    setPlans((planResult.data ?? []) as InstallmentPlan[])
+    setPlans(loadedPlans)
     setCycles(cycleResult.data ?? [])
     setInstallmentPayments(installmentPaymentResult.data ?? [])
     setAllocations(allocationResult.data ?? [])
@@ -210,6 +216,16 @@ export default function App() {
     setClosings(closingResult.data ?? [])
     setMessage('')
     setLoading(false)
+  }
+
+  const refreshInstallmentQrUrl = async (planId: string) => {
+    if (!client) return ''
+    const plan = plans.find((item) => item.id === planId)
+    if (!plan?.payment_qr_image_path) return ''
+    const { data, error } = await client.storage.from('payment-qr').createSignedUrl(plan.payment_qr_image_path, 60 * 60 * 24)
+    const signedUrl = error ? '' : (data?.signedUrl ?? '')
+    setInstallmentQrUrls((current) => ({ ...current, [planId]: signedUrl }))
+    return signedUrl
   }
 
   useEffect(() => {
@@ -312,35 +328,39 @@ export default function App() {
   if (!profile) return <Login email={email} password={password} message={message} localAccounts={localLoginAccounts} onLoginAsLocal={(account) => void signInAsLocal(account)} onEmailChange={setEmail} onPasswordChange={setPassword} onSubmit={signIn} onSetup={startPasswordSetup} onReset={startPasswordReset} />
 
   return (
-    <main className="app-shell" aria-busy={loading}>
-      <aside className="sidebar">
+    <main className={`app-shell${isAdmin ? '' : ' app-shell-viewer'}`} aria-busy={loading}>
+      <aside className={`sidebar${isAdmin ? '' : ' viewer-sidebar'}`}>
         <button className="brand-link" type="button" onClick={() => navigateToTab('overview')}>
           <span className="brand-mark" aria-hidden="true">S</span><span>ShopeeLin</span>
         </button>
-        <nav className="tabs" aria-label="Điều hướng">
+        {isAdmin ? <nav className="tabs" aria-label="Điều hướng">
           <TabButton active={tab === 'overview'} onClick={() => navigateToTab('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
           <TabButton active={tab === 'orders'} onClick={() => navigateToTab('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
           <TabButton active={tab === 'installments'} onClick={() => navigateToTab('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
           <TabButton active={tab === 'reports'} onClick={() => navigateToTab('reports')} icon={<ReceiptText size={18} />} label="Báo Cáo" />
-          {isAdmin && <TabButton active={tab === 'accounts'} onClick={() => navigateToTab('accounts')} icon={<Users size={18} />} label="Tài Khoản" />}
-          {isAdmin && <TabButton active={tab === 'payment-settings'} onClick={() => navigateToTab('payment-settings')} icon={<QrCode size={18} />} label="Thanh Toán" />}
-        </nav>
-        <div className="sidebar-footer">
+          <TabButton active={tab === 'accounts'} onClick={() => navigateToTab('accounts')} icon={<Users size={18} />} label="Tài Khoản" />
+          <TabButton active={tab === 'payment-settings'} onClick={() => navigateToTab('payment-settings')} icon={<QrCode size={18} />} label="Thanh Toán" />
+        </nav> : <>
+          <ViewerAccountControl profile={profile} onEdit={() => setShowDisplayName(true)} onSignOut={() => void signOut()} />
+          <ViewerNavigation tab={tab} onNavigate={navigateToTab} />
+        </>}
+        {isAdmin && <div className="sidebar-footer">
           <SidebarProfile profile={profile} onEdit={() => setShowDisplayName(true)} onSignOut={() => void signOut()} />
           <span className="app-version">v0.1.3</span>
-        </div>
+        </div>}
       </aside>
 
       <div className="main-area">
-        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} />}
+        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrUrls={installmentQrUrls} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onNavigate={navigateToTab} />}
       {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={loadData} />}
-        {tab === 'installments' && <InstallmentsPanel plans={plans} isAdmin={isAdmin} qrImageUrl={installmentPaymentQrUrl} onUpdated={loadData} />}
+        {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrUrls={installmentQrUrls} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
         {tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
         {tab === 'accounts' && isAdmin && <AccountsPanel accounts={accounts} />}
-        {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} currentInstallmentImageUrl={installmentPaymentQrUrl} onSaved={loadData} />}
+        {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} plans={plans} installmentQrUrls={installmentQrUrls} onSaved={loadData} />}
       </div>
 
       {showPayCard && <PaymentCard imageUrl={paymentQrUrl} note={paymentSettings.note} onClose={() => setShowPayCard(false)} />}
+      {payingInstallmentPlanId && <InstallmentQrDialog plan={plans.find((plan) => plan.id === payingInstallmentPlanId) ?? null} imageUrl={installmentQrUrls[payingInstallmentPlanId] ?? ''} onRefreshImage={() => refreshInstallmentQrUrl(payingInstallmentPlanId)} onClose={() => setPayingInstallmentPlanId(null)} />}
       {showDisplayName && <DisplayNameDialog profile={profile} onClose={() => setShowDisplayName(false)} onSaved={loadData} />}
       {loading && <LoadingScreen />}
     </main>
@@ -454,18 +474,13 @@ function AccountsPanel({ accounts }: { accounts: Profile[] }) {
   return <section className="content-stack"><div className="page-heading"><div><p className="eyebrow">Admin</p><h2>Quản Lý Tài Khoản</h2></div></div><p className="hint">Tạo liên kết dùng một lần để người dùng đặt mật khẩu mới. Liên kết không gửi email và hết hạn sau 5 phút.</p><section className="list-card">{accounts.length === 0 ? <p className="empty-state">Chưa có tài khoản nào.</p> : accounts.map((account) => <article className="account-row" key={account.id}><div className="order-details"><strong>{account.full_name}</strong><span>{account.email} · {account.role === 'admin' ? 'Admin' : 'Người Xem'}</span></div>{account.role === 'viewer' && <button className="secondary-button" onClick={() => setResetting(account)}>Đặt Lại Mật Khẩu</button>}</article>)}</section>{resetting && <RecoveryLinkDialog account={resetting} onClose={() => setResetting(null)} />}</section>
 }
 
-function PaymentSettingsPanel({ settings, currentImageUrl, currentInstallmentImageUrl, onSaved }: { settings: PaymentSettings; currentImageUrl: string; currentInstallmentImageUrl: string; onSaved: () => Promise<void> }) {
+function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrUrls, onSaved }: { settings: PaymentSettings; currentImageUrl: string; plans: InstallmentPlanWithQr[]; installmentQrUrls: Record<string, string>; onSaved: () => Promise<void> }) {
   const [note, setNote] = useState(settings.note)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [pendingUploadedPath, setPendingUploadedPath] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [installmentImageFile, setInstallmentImageFile] = useState<File | null>(null)
-  const [pendingInstallmentUploadedPath, setPendingInstallmentUploadedPath] = useState<string | null>(null)
-  const [installmentPreviewUrl, setInstallmentPreviewUrl] = useState('')
-  const [installmentError, setInstallmentError] = useState('')
-  const [installmentBusy, setInstallmentBusy] = useState(false)
 
   useEffect(() => {
     if (!imageFile) {
@@ -476,16 +491,6 @@ function PaymentSettingsPanel({ settings, currentImageUrl, currentInstallmentIma
     setPreviewUrl(objectUrl)
     return () => URL.revokeObjectURL(objectUrl)
   }, [imageFile])
-
-  useEffect(() => {
-    if (!installmentImageFile) {
-      setInstallmentPreviewUrl('')
-      return
-    }
-    const objectUrl = URL.createObjectURL(installmentImageFile)
-    setInstallmentPreviewUrl(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
-  }, [installmentImageFile])
 
   const selectImage = async (file: File | undefined) => {
     setError('')
@@ -573,87 +578,13 @@ function PaymentSettingsPanel({ settings, currentImageUrl, currentInstallmentIma
     setBusy(false)
   }
 
-  const selectInstallmentImage = async (file: File | undefined) => {
-    setInstallmentError('')
-    setPendingInstallmentUploadedPath(null)
-    if (!file) {
-      setInstallmentImageFile(null)
-      return
-    }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setInstallmentImageFile(null)
-      setInstallmentError('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.')
-      return
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setInstallmentImageFile(null)
-      setInstallmentError('Ảnh QR không được vượt quá 2 MB.')
-      return
-    }
-    try {
-      const image = await createImageBitmap(file)
-      const isReadable = image.width >= 128 && image.height >= 128
-      image.close()
-      if (!isReadable) {
-        setInstallmentImageFile(null)
-        setInstallmentError('Ảnh quá nhỏ để hiển thị rõ. Hãy chọn ảnh có chiều rộng và cao tối thiểu 128 px.')
-        return
-      }
-    } catch {
-      setInstallmentImageFile(null)
-      setInstallmentError('Không đọc được ảnh này. Hãy chọn một tệp ảnh hợp lệ.')
-      return
-    }
-    setInstallmentImageFile(file)
-  }
-
-  const saveInstallmentSettings = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!supabase) return setInstallmentError('Supabase chưa được cấu hình.')
-    setInstallmentBusy(true)
-    setInstallmentError('')
-    let qrImagePath = pendingInstallmentUploadedPath ?? settings.installment_qr_image_path
-    if (installmentImageFile && !pendingInstallmentUploadedPath) {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-      const userId = sessionData.session?.user.id
-      if (sessionError || !userId) {
-        setInstallmentBusy(false)
-        return setInstallmentError('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.')
-      }
-      const extensionByType: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
-      const imagePath = `${userId}/${crypto.randomUUID()}.${extensionByType[installmentImageFile.type]}`
-      const { error: uploadError } = await supabase.storage.from('payment-qr').upload(imagePath, installmentImageFile, {
-        cacheControl: '31536000',
-        contentType: installmentImageFile.type,
-        upsert: false,
-      })
-      if (uploadError) {
-        setInstallmentBusy(false)
-        return setInstallmentError('Không tải được ảnh QR. Hãy kiểm tra quyền truy cập và thử lại.')
-      }
-      qrImagePath = imagePath
-      setPendingInstallmentUploadedPath(imagePath)
-    }
-
-    const { error: saveError } = await supabase.rpc('update_installment_payment_settings', {
-      p_qr_image_path: qrImagePath,
-    })
-    if (saveError) {
-      setInstallmentBusy(false)
-      return setInstallmentError('Không lưu được thiết lập QR trả góp. Hãy thử lại.')
-    }
-    await onSaved()
-    setInstallmentImageFile(null)
-    setPendingInstallmentUploadedPath(null)
-    setInstallmentBusy(false)
-  }
-
   return <section className="content-stack payment-settings-panel">
     <div className="page-heading"><div><p className="eyebrow">Admin</p><h2>Thiết Lập Thanh Toán</h2></div></div>
     <section className="section-card">
       <form className="form-stack" onSubmit={saveSettings}>
         <label className="payment-image-label">Ảnh QR Thanh Toán<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
         <p className="hint">Ảnh được hiển thị nguyên bản cho Viewer. Hệ thống chỉ kiểm tra định dạng, dung lượng và khả năng đọc tệp; không giải mã hay kiểm tra đích nhận tiền trong QR.</p>
+        <p className="hint">QR trả góp được quản lý riêng cho từng khoản ở bên dưới.</p>
         {(previewUrl || currentImageUrl) && <img className="payment-settings-preview" src={previewUrl || currentImageUrl} alt="Xem trước ảnh QR thanh toán" />}
         <label><span className="label-title"><span className="label-copy">Ghi Chú Thanh Toán</span><span className="required-marker" aria-hidden="true">*</span></span><textarea required maxLength={300} rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></label>
         {error && <p className="form-message" role="alert">{error}</p>}
@@ -662,14 +593,11 @@ function PaymentSettingsPanel({ settings, currentImageUrl, currentInstallmentIma
     </section>
     <section className="section-card installment-payment-settings">
       <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div></div>
-      <form className="form-stack" onSubmit={saveInstallmentSettings}>
-        <label className="payment-image-label">Ảnh QR Trả Góp<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void selectInstallmentImage(event.target.files?.[0])} /></label>
-        <p className="hint">Ảnh này chỉ hiển thị trong tab Trả Góp cho Viewer. Ảnh được giữ nguyên như đã tải lên; hệ thống không giải mã hay xác minh nơi nhận tiền.</p>
-        {(installmentPreviewUrl || currentInstallmentImageUrl) && <img className="payment-settings-preview" src={installmentPreviewUrl || currentInstallmentImageUrl} alt="Xem trước ảnh QR thanh toán trả góp" />}
-        <div className="installment-transfer-details" aria-label="Thông tin chuyển khoản trả góp, chỉ xem"><div><span>Số tiền mặc định</span><strong>{formatVnd(installmentTransferAmount)}</strong></div><div><span>Nội dung chuyển khoản</span><strong>{installmentTransferContent}</strong></div></div>
-        {installmentError && <p className="form-message" role="alert">{installmentError}</p>}
-        <button className="primary-button" type="submit" disabled={installmentBusy}>{installmentBusy ? 'Đang Lưu…' : 'Lưu QR Trả Góp'}</button>
-      </form>
+      <p className="hint installment-settings-intro">Mỗi ảnh QR được gắn với một khoản trả góp. Ảnh được hiển thị nguyên bản; ứng dụng không giải mã hay xác minh nơi nhận tiền.</p>
+      {plans.length === 0 ? <p className="empty-state">Tạo khoản trả góp trước khi thiết lập QR.</p> : <div className="installment-qr-admin-list">{plans.map((plan) => <article className="installment-qr-admin-card" key={plan.id}>
+        <div className="installment-qr-admin-heading"><strong>{plan.name}</strong><span>Còn lại {formatVnd(Math.max(0, plan.total_amount - plan.total_paid))}</span></div>
+        <InstallmentQrSettings plan={plan} currentImageUrl={installmentQrUrls[plan.id] ?? ''} onSaved={onSaved} />
+      </article>)}</div>}
     </section>
   </section>
 }
@@ -735,13 +663,82 @@ function DisplayNameDialog({ profile, onClose, onSaved }: { profile: Profile; on
 }
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
-  return <button className={`tab ${active ? 'active' : ''}`} onClick={onClick}>{icon}<span>{label}</span></button>
+  return <button type="button" className={`tab ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={onClick}>{icon}<span>{label}</span></button>
 }
 
-function Overview({ outstanding, plans, isAdmin, onPay }: { outstanding: number; plans: InstallmentPlan[]; isAdmin: boolean; onPay: () => void }) {
-  const installmentRemaining = plans.reduce((total, plan) => total + plan.total_amount - plan.total_paid, 0)
+function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile; onEdit: () => void; onSignOut: () => void }) {
+  return <details className="viewer-account-control">
+    <summary><img src={defaultAvatar} alt="" /><span><strong>{profile.full_name}</strong><small>Viewer</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <div className="viewer-account-actions">
+      <button type="button" className="sidebar-action" onClick={onEdit}><Pencil size={15} aria-hidden="true" />Hồ Sơ</button>
+      <button type="button" className="sidebar-action" onClick={onSignOut}><LogOut size={15} aria-hidden="true" />Đăng Xuất</button>
+    </div>
+  </details>
+}
+
+function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab) => void }) {
+  return <nav className="tabs viewer-tabs" aria-label="Điều hướng">
+    <TabButton active={tab === 'overview'} onClick={() => onNavigate('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
+    <details className="viewer-detail-navigation" open={tab !== 'overview'}>
+      <summary><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
+      <div className="viewer-detail-links">
+        <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
+        <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
+        <TabButton active={tab === 'reports'} onClick={() => onNavigate('reports')} icon={<ReceiptText size={18} />} label="Báo Cáo" />
+      </div>
+    </details>
+  </nav>
+}
+
+function Overview({ outstanding, plans, installmentQrUrls, hasPaymentQr, isAdmin, onPay, onPayInstallment, onNavigate }: { outstanding: number; plans: InstallmentPlanWithQr[]; installmentQrUrls: Record<string, string>; hasPaymentQr: boolean; isAdmin: boolean; onPay: () => void; onPayInstallment: (planId: string) => void; onNavigate: (tab: Tab) => void }) {
+  const installmentRemaining = isAdmin ? plans.reduce((total, plan) => total + plan.total_amount - plan.total_paid, 0) : 0
   const currentCycleLabel = billingCycleLabel(today)
   const currentCycle = { label: currentCycleLabel, ...billingCycleRange(currentCycleLabel) }
+  if (!isAdmin) {
+    return <section className="content-stack viewer-overview">
+      <DebtSummaryGrid>
+        <DebtSummaryCard
+          title="Dư nợ Shopee"
+          amountLabel={formatVnd(outstanding)}
+          supportingText={outstanding > 0 ? 'Sau các khoản thanh toán và điều chỉnh đã ghi nhận.' : 'Hiện không còn dư nợ Shopee.'}
+          actionLabel="Thanh Toán"
+          actionDisabled={outstanding <= 0 || !hasPaymentQr}
+          actionDisabledReason={!hasPaymentQr ? 'Chưa có ảnh QR thanh toán.' : 'Hiện không có dư nợ cần thanh toán.'}
+          variant="featured"
+          onAction={onPay}
+        />
+        {plans.map((plan) => {
+          const remaining = Math.max(0, plan.total_amount - plan.total_paid)
+          const imageUrl = installmentQrUrls[plan.id] ?? ''
+          const supportingText = remaining === 0
+            ? 'Đã góp đủ.'
+            : imageUrl
+              ? `Số tiền theo QR cố định: ${formatVnd(installmentTransferAmount)}.`
+              : 'Admin chưa thiết lập QR cho khoản này.'
+          return <DebtSummaryCard
+            key={plan.id}
+            title={`Còn trả góp · ${plan.name}`}
+            amountLabel={formatVnd(remaining)}
+            supportingText={supportingText}
+            actionLabel={remaining > 0 && imageUrl ? 'Thanh Toán' : undefined}
+            actionDisabled={remaining === 0 || !imageUrl}
+            variant="standard"
+            onAction={() => onPayInstallment(plan.id)}
+          />
+        })}
+      </DebtSummaryGrid>
+      {plans.length === 0 && <section className="viewer-empty-installments"><p>Chưa có khoản trả góp nào.</p><button className="secondary-button" type="button" onClick={() => onNavigate('installments')}>Xem Trả Góp</button></section>}
+      <section className="section-card viewer-details-card">
+        <div className="section-heading"><div><p className="overview-cycle-label">Kỳ Hiện Tại</p><h2>{cycleDisplay(currentCycle)}</h2></div></div>
+        <p>Thông tin chi tiết và lịch sử được giữ riêng theo từng mục.</p>
+        <div className="viewer-details-actions" aria-label="Xem chi tiết">
+          <button type="button" onClick={() => onNavigate('orders')}><Package size={17} aria-hidden="true" />Đơn Hàng</button>
+          <button type="button" onClick={() => onNavigate('installments')}><CreditCard size={17} aria-hidden="true" />Trả Góp</button>
+          <button type="button" onClick={() => onNavigate('reports')}><ReceiptText size={17} aria-hidden="true" />Báo Cáo</button>
+        </div>
+      </section>
+    </section>
+  }
   return <section className="content-stack">
     <section className="balance-card"><p>Dư nợ Shopee hiện tại</p><strong>{formatVnd(outstanding)}</strong><span>Cập nhật từ các đơn chưa thanh toán</span>{!isAdmin && <button className="light-button" onClick={onPay}><QrCode size={18} />Thanh toán</button>}</section>
     <section className="metric-grid metric-grid-single"><article className="metric"><span>Còn trả góp</span><strong>{formatVnd(installmentRemaining)}</strong></article></section>
@@ -1148,30 +1145,319 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved }: {
     <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày đặt và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message">{error}</p>}<button className="primary-button" type="submit">Lưu Đơn Hàng</button></form></Dialog>
 }
 
-function InstallmentsPanel({ plans, isAdmin, qrImageUrl, onUpdated }: { plans: InstallmentPlan[]; isAdmin: boolean; qrImageUrl: string; onUpdated: () => Promise<void> }) {
+function InstallmentsPanel({ plans, installmentQrUrls, isAdmin, onRefreshPlanQr, onUpdated }: { plans: InstallmentPlanWithQr[]; installmentQrUrls: Record<string, string>; isAdmin: boolean; onRefreshPlanQr: (planId: string) => Promise<string>; onUpdated: () => Promise<void> }) {
   const [showCreate, setShowCreate] = useState(false)
   const [showPayment, setShowPayment] = useState<string | null>(null)
-  const [showPaymentQr, setShowPaymentQr] = useState(false)
   const [payments, setPayments] = useState<any[]>([])
   const [formError, setFormError] = useState('')
-  useEffect(() => { void supabase?.from('installment_payments').select('*').order('paid_at',{ascending:false}).then(({data})=>setPayments(data??[])) }, [plans])
+
+  useEffect(() => {
+    void supabase?.from('installment_payments').select('*').order('paid_at', { ascending: false }).then(({ data }) => setPayments(data ?? []))
+  }, [plans])
+
   const addPlan = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); const form = new FormData(event.currentTarget); const name=String(form.get('name')??'').trim(); const amount=parseVndInput(String(form.get('amount')??''))
-    if(!supabase || !name || amount===null || amount<=0) return setFormError('Tên khoản và tổng tiền VND chưa hợp lệ.')
-    const {error}=await supabase.from('installment_plans').insert({name,total_amount:amount}); if(error)setFormError('Không thể tạo khoản trả góp. Hãy kiểm tra dữ liệu và thử lại.');else{setShowCreate(false);setFormError('');await onUpdated()}
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '').trim()
+    const amount = parseVndInput(String(form.get('amount') ?? ''))
+    if (!supabase || !name || amount === null || amount <= 0) return setFormError('Tên khoản và tổng tiền VND chưa hợp lệ.')
+
+    const { error } = await supabase.from('installment_plans').insert({ name, total_amount: amount })
+    if (error) {
+      setFormError('Không thể tạo khoản trả góp. Hãy kiểm tra dữ liệu và thử lại.')
+      return
+    }
+    setShowCreate(false)
+    setFormError('')
+    await onUpdated()
   }
+
   const addPayment = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); if(!supabase||!showPayment)return; const form=new FormData(event.currentTarget); const amount=parseVndInput(String(form.get('amount')??'')); const paid_at=String(form.get('paid_at')??today); const note=String(form.get('note')??'')
-    if(amount===null||amount<=0)return setFormError('Số tiền VND phải là số nguyên dương.')
-    const plan=plans.find(item=>item.id===showPayment); const remaining=plan ? plan.total_amount-plan.total_paid : 0
-    if(amount>remaining)return setFormError(`Số tiền góp vượt quá số còn lại ${formatVnd(remaining)}.`)
-    const {error}=await supabase.rpc('record_installment_payment',{p_plan_id:showPayment,p_amount:amount,p_paid_at:paid_at,p_note:note||null}); if(error)setFormError('Không thể ghi nhận lần góp. Hãy kiểm tra số tiền và số dư còn lại.'); else{setShowPayment(null);setFormError('');await onUpdated()}
+    event.preventDefault()
+    if (!supabase || !showPayment) return
+    const form = new FormData(event.currentTarget)
+    const amount = parseVndInput(String(form.get('amount') ?? ''))
+    const paidAt = String(form.get('paid_at') ?? today)
+    const note = String(form.get('note') ?? '')
+    if (amount === null || amount <= 0) return setFormError('Số tiền VND phải là số nguyên dương.')
+    const plan = plans.find((item) => item.id === showPayment)
+    const remaining = plan ? plan.total_amount - plan.total_paid : 0
+    if (amount > remaining) return setFormError(`Số tiền góp vượt quá số còn lại ${formatVnd(remaining)}.`)
+
+    const { error } = await supabase.rpc('record_installment_payment', {
+      p_plan_id: showPayment,
+      p_amount: amount,
+      p_paid_at: paidAt,
+      p_note: note || null,
+    })
+    if (error) {
+      setFormError('Không thể ghi nhận lần góp. Hãy kiểm tra số tiền và số dư còn lại.')
+      return
+    }
+    setShowPayment(null)
+    setFormError('')
+    await onUpdated()
   }
-  return <section className="content-stack"><div className="page-heading"><div><p className="eyebrow">Khoản riêng</p><h2>Trả Góp</h2></div><div className="installment-page-actions">{!isAdmin && plans.length > 0 && <button className="primary-button compact" type="button" onClick={() => setShowPaymentQr(true)}><QrCode size={17} aria-hidden="true" />Thanh Toán Trả Góp</button>}{isAdmin&&<button className="primary-button compact" onClick={()=>setShowCreate(true)}><Plus size={18}/>Tạo Khoản Trả Góp</button>}</div></div><section className="list-card">{plans.length === 0 ? <p className="empty-state">Chưa có khoản trả góp.</p> : plans.map((plan) => { const remaining = plan.total_amount - plan.total_paid; const progress = Math.min(100, Math.round((plan.total_paid / plan.total_amount) * 100)); return <article className="installment-block" key={plan.id}><div className="installment-row"><div><strong>{plan.name}</strong><span>Đã góp {formatVnd(plan.total_paid)} / {formatVnd(plan.total_amount)}</span><div className="progress"><i style={{ width: `${progress}%` }} /></div></div><strong>{formatVnd(remaining)}<small>còn lại</small></strong></div>{isAdmin&&<button className="secondary-button" onClick={()=>setShowPayment(plan.id)}>Ghi Nhận Lần Góp</button>}<div className="payment-history">{payments.filter(p=>p.plan_id===plan.id).map(p=><div key={p.id}><span>{formatDate(p.paid_at)} · {p.note||'Đã góp'}</span><strong>{formatVnd(p.amount)}</strong></div>)}</div></article>})}</section>
-    {showCreate&&<Dialog title="Tạo Khoản Trả Góp" onClose={()=>{setShowCreate(false);setFormError('')}}><form className="form-stack" onSubmit={addPlan}><label>Tên Khoản<input required name="name"/></label><label>Tổng Tiền (VND)<input required name="amount" inputMode="numeric"/></label>{formError&&<p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Tạo Khoản Trả Góp</button></form></Dialog>}
-    {showPayment&&<Dialog title="Ghi Nhận Lần Góp" onClose={()=>{setShowPayment(null);setFormError('')}}><form className="form-stack" onSubmit={addPayment}><label>Ngày Góp<input required type="date" name="paid_at" defaultValue={today}/></label><label>Số Tiền (VND)<input required name="amount" inputMode="numeric"/></label><label>Ghi Chú<input name="note"/></label>{formError&&<p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Lưu Lần Góp</button></form></Dialog>}
-    {showPaymentQr&&<PaymentCard imageUrl={qrImageUrl} note="Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘" transferAmount={installmentTransferAmount} transferContent={installmentTransferContent} title="Thanh Toán Trả Góp" onClose={()=>setShowPaymentQr(false)} />}
+
+  return <section className="content-stack">
+    <div className="page-heading">
+      <div><p className="eyebrow">Khoản riêng</p><h2>Trả Góp</h2></div>
+      {isAdmin && <button className="primary-button compact" type="button" onClick={() => setShowCreate(true)}><Plus size={18} aria-hidden="true" />Tạo Khoản Trả Góp</button>}
+    </div>
+    <section className="list-card">
+      {plans.length === 0 ? <p className="empty-state">Chưa có khoản trả góp.</p> : plans.map((plan) => {
+        const remaining = Math.max(0, plan.total_amount - plan.total_paid)
+        const progress = plan.total_amount > 0 ? Math.min(100, Math.round((plan.total_paid / plan.total_amount) * 100)) : 0
+        const planPayments = payments.filter((payment) => payment.plan_id === plan.id)
+        return <article className="installment-block" key={plan.id}>
+          <div className="installment-row">
+            <div><strong>{plan.name}</strong><span>Đã góp {formatVnd(plan.total_paid)} / {formatVnd(plan.total_amount)}</span><div className="progress"><i style={{ width: `${progress}%` }} /></div></div>
+            <strong>{formatVnd(remaining)}<small>còn lại</small></strong>
+          </div>
+          {!isAdmin && remaining > 0 && installmentQrUrls[plan.id] ? <button className="primary-button compact" type="button" onClick={() => setShowPayment(plan.id)}><QrCode size={17} aria-hidden="true" />Thanh Toán · QR {formatVnd(installmentTransferAmount)}</button> : !isAdmin ? <p className="hint">{remaining === 0 ? 'Đã góp đủ.' : 'Admin chưa thiết lập QR cho khoản này.'}</p> : null}
+          {isAdmin && <button className="secondary-button" type="button" onClick={() => { setShowPayment(plan.id); setFormError('') }}>Ghi Nhận Lần Góp</button>}
+          <div className="payment-history">{planPayments.map((payment) => <div key={payment.id}><span>{formatDate(payment.paid_at)} · {payment.note || 'Đã góp'}</span><strong>{formatVnd(payment.amount)}</strong></div>)}</div>
+        </article>
+      })}
+    </section>
+    {showCreate && <Dialog title="Tạo Khoản Trả Góp" onClose={() => { setShowCreate(false); setFormError('') }}><form className="form-stack" onSubmit={addPlan}><label>Tên Khoản<input required name="name" /></label><label>Tổng Tiền (VND)<input required name="amount" inputMode="numeric" /></label>{formError && <p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Tạo Khoản Trả Góp</button></form></Dialog>}
+    {showPayment && isAdmin && <Dialog title="Ghi Nhận Lần Góp" onClose={() => { setShowPayment(null); setFormError('') }}><form className="form-stack" onSubmit={addPayment}><label>Ngày Góp<input required type="date" name="paid_at" defaultValue={today} /></label><label>Số Tiền (VND)<input required name="amount" inputMode="numeric" /></label><label>Ghi Chú<input name="note" /></label>{formError && <p className="form-message" role="alert">{formError}</p>}<button className="primary-button">Lưu Lần Góp</button></form></Dialog>}
+    {showPayment && !isAdmin && <InstallmentQrDialog plan={plans.find((plan) => plan.id === showPayment) ?? null} imageUrl={installmentQrUrls[showPayment] ?? ''} onRefreshImage={() => onRefreshPlanQr(showPayment)} onClose={() => setShowPayment(null)} />}
   </section>
+}
+
+function InstallmentQrSettings({ plan, currentImageUrl, onSaved }: { plan: InstallmentPlanWithQr; currentImageUrl: string; onSaved: () => Promise<void> }) {
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [uploadedPath, setUploadedPath] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState('')
+
+  useEffect(() => {
+    if (!imageFile) {
+      setPreviewUrl('')
+      return
+    }
+    const objectUrl = URL.createObjectURL(imageFile)
+    setPreviewUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [imageFile])
+
+  const selectImage = async (file: File | undefined) => {
+    setError('')
+    setUploadedPath('')
+    if (!file) return setImageFile(null)
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setImageFile(null)
+      return setError('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.')
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setImageFile(null)
+      return setError('Ảnh QR không được vượt quá 2 MB.')
+    }
+    try {
+      const image = await createImageBitmap(file)
+      const readable = image.width >= 128 && image.height >= 128
+      image.close()
+      if (!readable) {
+        setImageFile(null)
+        return setError('Ảnh quá nhỏ để hiển thị rõ. Hãy chọn ảnh có chiều rộng và cao tối thiểu 128 px.')
+      }
+    } catch {
+      setImageFile(null)
+      return setError('Không đọc được ảnh này. Hãy chọn một tệp ảnh hợp lệ.')
+    }
+    setImageFile(file)
+  }
+
+  const saveQr = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!supabase) return setError('Supabase chưa được cấu hình.')
+    if (!imageFile && !uploadedPath) return setError('Chọn ảnh QR cho khoản trả góp này.')
+    setSaving(true)
+    setError('')
+    let imagePath = uploadedPath
+
+    if (!imagePath && imageFile) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      const userId = sessionData.session?.user.id
+      if (sessionError || !userId) {
+        setSaving(false)
+        return setError('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.')
+      }
+      const extensionByType: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+      imagePath = `${userId}/${crypto.randomUUID()}.${extensionByType[imageFile.type]}`
+      const { error: uploadError } = await supabase.storage.from('payment-qr').upload(imagePath, imageFile, {
+        cacheControl: '31536000',
+        contentType: imageFile.type,
+        upsert: false,
+      })
+      if (uploadError) {
+        setSaving(false)
+        return setError('Không tải được ảnh QR. Hãy kiểm tra quyền truy cập và thử lại.')
+      }
+      setUploadedPath(imagePath)
+    }
+
+    const { error: saveError } = await supabase.rpc('update_installment_plan_qr', {
+      p_plan_id: plan.id,
+      p_qr_image_path: imagePath,
+    })
+    if (saveError) {
+      setSaving(false)
+      return setError('Không lưu được QR cho khoản này. Hãy thử lại.')
+    }
+    await onSaved()
+    setImageFile(null)
+    setUploadedPath('')
+    setSaving(false)
+  }
+
+  return <form className="installment-qr-settings" onSubmit={saveQr}>
+    <div className="installment-qr-preview-wrap">
+      {(previewUrl || currentImageUrl) ? <img className="payment-settings-preview" src={previewUrl || currentImageUrl} alt={`Xem trước QR ${plan.name}`} /> : <p className="hint">Chưa có QR cho khoản này.</p>}
+      {previewUrl && <p className="hint">Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.</p>}
+      <div className="installment-transfer-details" aria-label="Số tiền được cài sẵn trong QR, chỉ xem"><div><span>Số tiền theo QR</span><strong>{formatVnd(installmentTransferAmount)}</strong></div></div>
+    </div>
+    <label className="payment-image-label">Ảnh QR cho {plan.name}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
+    <p className="hint">Ảnh được giữ nguyên như tải lên; ứng dụng không giải mã nội dung hoặc xác minh người nhận.</p>
+    {error && <p className="form-message" role="alert">{error}</p>}
+    <button className="secondary-button" type="submit" disabled={saving || !imageFile}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
+  </form>
+}
+
+function InstallmentQrDialog({ plan, imageUrl, onRefreshImage, onClose }: { plan: InstallmentPlanWithQr | null; imageUrl: string; onRefreshImage: () => Promise<string>; onClose: () => void }) {
+  const [imageState, setImageState] = useState<QrDialogImageState>(imageUrl ? 'loading' : 'unavailable')
+  const [actionError, setActionError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
+  const [busyAction, setBusyAction] = useState<'download' | 'share' | null>(null)
+  const remaining = plan ? Math.max(0, plan.total_amount - plan.total_paid) : 0
+
+  useEffect(() => {
+    if (!imageUrl) {
+      setImageState('unavailable')
+      return
+    }
+    setImageState('loading')
+    const image = new Image()
+    image.onload = () => setImageState('ready')
+    image.onerror = () => setImageState('error')
+    image.src = imageUrl
+    return () => {
+      image.onload = null
+      image.onerror = null
+    }
+  }, [imageUrl, retryCount])
+
+  const fetchQrImage = async () => {
+    let requestUrl = imageUrl
+    let lastError: unknown
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(requestUrl)
+        if (!response.ok) throw new Error('QR download failed')
+        return await response.blob()
+      } catch (error) {
+        lastError = error
+        if (attempt === 0) {
+          const refreshedUrl = await onRefreshImage()
+          if (refreshedUrl) requestUrl = refreshedUrl
+        }
+      }
+    }
+    throw lastError ?? new Error('QR download failed')
+  }
+
+  const downloadQr = async () => {
+    if (busyAction) return
+    setBusyAction('download')
+    setActionError('')
+    try {
+      const image = await fetchQrImage()
+      const objectUrl = URL.createObjectURL(image)
+      const extension = image.type === 'image/jpeg' ? 'jpg' : image.type === 'image/webp' ? 'webp' : 'png'
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = `ShopeeLin-QR-Tra-Gop.${extension}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch {
+      setActionError('Không tải được ảnh QR. Hãy thử lại hoặc mở ảnh QR riêng.')
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const shareQr = async () => {
+    if (busyAction || !supportsQrFileSharing()) return
+    setBusyAction('share')
+    setActionError('')
+    try {
+      const image = await fetchQrImage()
+      const mimeType = image.type.startsWith('image/') ? image.type : 'image/png'
+      const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType === 'image/webp' ? 'webp' : 'png'
+      const file = new File([image], `ShopeeLin-QR-Tra-Gop.${extension}`, { type: mimeType })
+      if (!navigator.canShare({ files: [file] })) {
+        setActionError('Thiết bị này không hỗ trợ chia sẻ ảnh QR. Hãy dùng nút tải ảnh QR.')
+        return
+      }
+      await navigator.share({ files: [file], title: `QR thanh toán ${plan?.name ?? 'trả góp'}` })
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        setActionError('Không chia sẻ được ảnh QR. Hãy tải ảnh hoặc mở QR trên thiết bị khác.')
+      }
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const retryImage = async () => {
+    setActionError('')
+    const refreshedUrl = await onRefreshImage()
+    if (refreshedUrl) {
+      setImageState('loading')
+      setRetryCount((count) => count + 1)
+    } else {
+      setImageState('error')
+      setActionError('Không lấy được ảnh QR mới. Hãy thử lại sau.')
+    }
+  }
+
+  const openImage = () => {
+    if (imageUrl) window.open(imageUrl, '_blank', 'noopener,noreferrer')
+  }
+  const shareSupported = supportsQrFileSharing()
+
+  return <QrDialogShell
+    title={`Thanh Toán · ${plan?.name ?? 'Trả Góp'}`}
+    imageState={imageState}
+    imageUrl={imageUrl}
+    imageAlt={`Ảnh QR thanh toán ${plan?.name ?? 'trả góp'}`}
+    imageMessage={imageState === 'loading' ? 'Đang tải ảnh QR…' : imageState === 'error' ? 'Không tải được ảnh QR. Bạn có thể tải lại hoặc mở ảnh QR riêng.' : imageState === 'unavailable' ? 'Khoản này chưa có ảnh QR thanh toán.' : undefined}
+    onImageError={() => setImageState('error')}
+    details={[
+      { label: 'Còn lại của khoản này', value: formatVnd(remaining) },
+      { label: 'Số tiền theo QR (cố định)', value: formatVnd(installmentTransferAmount) },
+    ]}
+    note={actionError || 'Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘'}
+    downloadAction={imageUrl ? { label: busyAction === 'download' ? 'Đang tải ảnh…' : 'Tải ảnh QR', disabled: busyAction !== null, onClick: () => void downloadQr() } : undefined}
+    shareAction={imageUrl && shareSupported ? { label: busyAction === 'share' ? 'Đang chia sẻ…' : 'Chia sẻ QR', disabled: busyAction !== null, hint: 'Chia sẻ tệp ảnh QR gốc', onClick: () => void shareQr() } : undefined}
+    retryAction={imageState === 'error' ? { label: 'Thử tải lại', disabled: busyAction !== null, onClick: () => void retryImage() } : undefined}
+    openImageAction={imageUrl && (imageState === 'error' || Boolean(actionError)) ? { label: 'Mở ảnh QR', onClick: openImage } : undefined}
+    onClose={onClose}
+  />
+}
+
+function supportsQrFileSharing() {
+  if (typeof window === 'undefined' || !window.isSecureContext || typeof File === 'undefined') return false
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false
+  try {
+    return navigator.canShare({ files: [new File([], 'ShopeeLin-QR.png', { type: 'image/png' })] })
+  } catch {
+    return false
+  }
 }
 
 function ReportsPanel({orders,payments,plans,cycles,ledgerEntries,closings,selected,onSelect,onUpdated,isAdmin}:{orders:Order[];payments:Payment[];plans:InstallmentPlan[];cycles:any[];ledgerEntries:any[];closings:any[];selected:string;onSelect:(v:string)=>void;onUpdated:()=>Promise<void>;isAdmin:boolean}){

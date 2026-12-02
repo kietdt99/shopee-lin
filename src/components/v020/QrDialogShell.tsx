@@ -17,9 +17,12 @@ export type QrDialogShellProps = {
   imageUrl?: string | null
   imageAlt: string
   imageMessage?: string
+  onImageError?: () => void
   note?: string
   /** Caller-provided read-only label/value. The shell does not infer payment semantics. */
   detail?: { label: string; value: string }
+  /** Multiple caller-provided values for cases such as balance vs fixed QR amount. */
+  details?: Array<{ label: string; value: string }>
   downloadAction?: QrDialogAction
   shareAction?: QrDialogAction
   retryAction?: QrDialogAction
@@ -37,8 +40,10 @@ export function QrDialogShell({
   imageUrl,
   imageAlt,
   imageMessage,
+  onImageError,
   note,
   detail,
+  details,
   downloadAction,
   shareAction,
   retryAction,
@@ -47,6 +52,7 @@ export function QrDialogShell({
 }: QrDialogShellProps) {
   const titleId = useId()
   const hasImage = imageState === 'ready' && Boolean(imageUrl)
+  const detailRows = details ?? (detail ? [detail] : [])
 
   return (
     <div className="v020-qr-backdrop">
@@ -60,19 +66,17 @@ export function QrDialogShell({
 
         <div className="v020-qr-dialog__body">
           {hasImage ? (
-            <img className="v020-qr-dialog__image" src={imageUrl ?? undefined} alt={imageAlt} />
+            <img className="v020-qr-dialog__image" src={imageUrl ?? undefined} alt={imageAlt} onError={onImageError} />
           ) : (
             <p className="v020-qr-dialog__image-state" role={imageState === 'error' ? 'alert' : 'status'} aria-live="polite">
               {imageMessage ?? ''}
             </p>
           )}
 
-          {detail && (
-            <dl className="v020-qr-dialog__detail">
-              <dt>{detail.label}</dt>
-              <dd>{detail.value}</dd>
-            </dl>
-          )}
+          {detailRows.map((item) => <dl className="v020-qr-dialog__detail" key={item.label}>
+            <dt>{item.label}</dt>
+            <dd>{item.value}</dd>
+          </dl>)}
           {note && <p className="v020-qr-dialog__note">{note}</p>}
 
           {(downloadAction || shareAction || retryAction || openImageAction) && (

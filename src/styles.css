@@ -44,6 +44,7 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .local-login-hint { margin: 9px 0 0; }
 .app-shell { width: min(2048px, 100%); min-height: 100vh; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 32px; }
 .sidebar { position: sticky; top: 24px; align-self: start; min-width: 0; height: calc(100vh - 48px); min-height: 400px; padding: 20px 16px 14px; display: grid; grid-template-rows: auto 1fr auto; gap: 22px; border: 1px solid #e7e5e4; border-radius: 20px; background: #fff; box-shadow: 0 10px 24px rgba(0, 0, 0, .05); }
+.viewer-sidebar { grid-template-rows: auto auto 1fr; gap: 16px; }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; justify-self: start; border: 0; padding: 4px 8px 4px 0; color: #262626; background: transparent; font-size: 1.35rem; font-weight: 850; letter-spacing: -.04em; }
 .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px 11px 11px 4px; color: #fff; background: var(--shopee-orange); font-size: 1.2rem; font-style: italic; font-weight: 900; letter-spacing: -.08em; }
 .main-area { display: grid; align-content: start; gap: 20px; min-width: 0; }
@@ -71,10 +72,33 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .tabs { display: flex; min-width: 0; flex-direction: column; gap: 8px; margin: 0; }
 .tab { border: 1px solid #e7e5e4; background: #fff; color: #665f5b; border-radius: 12px; padding: 10px 13px; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease; }
 .tabs .tab { width: 100%; text-align: left; }
+.viewer-account-control { position: relative; min-width: 0; }
+.viewer-account-control > summary { display: flex; min-height: 48px; align-items: center; gap: 9px; padding: 6px 9px; border: 1px solid #eeecea; border-radius: 12px; background: #faf9f8; cursor: pointer; list-style: none; }
+.viewer-account-control > summary::-webkit-details-marker, .viewer-detail-navigation > summary::-webkit-details-marker { display: none; }
+.viewer-account-control > summary > img { width: 34px; height: 34px; flex: 0 0 34px; border: 1px solid #f1c7ba; border-radius: 50%; background: #fff; object-fit: cover; }
+.viewer-account-control > summary > span { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.viewer-account-control > summary strong { overflow: hidden; font-size: .88rem; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-account-control > summary small { color: #716b67; font-size: .74rem; }
+.viewer-account-control > summary > svg { flex: none; color: #716b67; transition: transform 140ms ease; }
+.viewer-account-control[open] > summary > svg { transform: rotate(180deg); }
+.viewer-account-actions { display: grid; gap: 6px; padding: 8px 0 0; }
+.viewer-detail-navigation > summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; border: 1px solid #e7e5e4; border-radius: 12px; background: #fff; color: #665f5b; font-size: .92rem; font-weight: 700; cursor: pointer; list-style: none; }
+.viewer-detail-navigation > summary svg { flex: none; transition: transform 140ms ease; }
+.viewer-detail-navigation[open] > summary svg { transform: rotate(180deg); }
+.viewer-detail-links { display: grid; gap: 7px; padding: 8px 0 0 10px; }
+.viewer-detail-links .tab { min-height: 42px; }
 .tab.active { color: var(--shopee-orange-action-hover); border-color: #ffc5b5; background: var(--shopee-orange-soft); box-shadow: inset 3px 0 0 var(--shopee-orange); }
 .tab:hover:not(:disabled) { box-shadow: 0 2px 8px rgba(38, 38, 38, .08); }
 .tab.active:hover:not(:disabled) { box-shadow: inset 3px 0 0 var(--shopee-orange), 0 2px 8px rgba(38, 38, 38, .08); }
 .content-stack { display: grid; gap: 16px; }
+.viewer-overview { gap: 14px; }
+.viewer-empty-installments { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #e7e5e4; border-radius: 14px; background: #fff; }
+.viewer-empty-installments p { margin: 0; color: #716b67; }
+.viewer-details-card > p { margin: 12px 0 0; color: #716b67; font-size: .88rem; }
+.viewer-details-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.viewer-details-actions button { display: inline-flex; min-width: 0; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 9px 10px; border: 1px solid #e7e5e4; border-radius: 11px; color: #4b4541; background: #fff; font: inherit; font-size: .86rem; font-weight: 700; }
+.viewer-details-actions button:hover, .viewer-details-actions button:focus-visible { border-color: #ffc5b5; background: #fff2ed; color: #b83218; }
+.viewer-details-actions button:focus-visible, .viewer-account-control summary:focus-visible, .viewer-detail-navigation summary:focus-visible { outline: 2px solid var(--shopee-orange); outline-offset: 2px; }
 .balance-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; border-radius: 24px; padding: 26px; color: #fff; background: radial-gradient(circle at 90% 15%, #ffad82, transparent 40%), linear-gradient(125deg, #f8663e, #ee4d2d); box-shadow: 0 14px 30px rgba(238, 77, 45, .2); }
 .balance-card p, .balance-card span { opacity: .88; margin-bottom: 0; }
 .balance-card strong { grid-column: 1; display: block; margin: 8px 0; font-size: clamp(2rem, 6vw, 3rem); }
@@ -160,6 +184,18 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .installment-payment-settings .section-heading { margin-bottom: 18px; }
 .installment-page-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .installment-transfer-details { display: grid; gap: 10px; width: 100%; max-width: 420px; margin: 4px auto; padding: 14px 16px; border: 1px solid #f3d4c9; border-radius: 12px; background: #fff8f5; }
+.installment-qr-settings { display: grid; gap: 12px; padding-top: 4px; }
+.installment-qr-preview-wrap { display: grid; justify-items: start; gap: 8px; }
+.installment-qr-preview-wrap .payment-settings-preview { margin: 0; max-width: min(100%, 240px); max-height: 240px; }
+.installment-qr-settings .installment-transfer-details { max-width: 100%; margin: 0; padding: 10px 12px; }
+.installment-qr-settings .hint { margin: 0; }
+.installment-settings-intro { margin: 0 0 14px; }
+.installment-qr-admin-list { display: grid; gap: 14px; }
+.installment-qr-admin-card { display: grid; min-width: 0; gap: 14px; padding: 16px; border: 1px solid #eeecea; border-radius: 14px; background: #faf9f8; }
+.installment-qr-admin-heading { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 12px; }
+.installment-qr-admin-heading strong { overflow-wrap: anywhere; }
+.installment-qr-admin-heading span { flex: none; color: #716b67; font-size: .86rem; text-align: right; }
+.installment-qr-admin-card .installment-qr-settings { padding-top: 0; }
 .installment-transfer-details > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .installment-transfer-details span { color: #716b67; font-size: .9rem; }
 .installment-transfer-details strong { color: #302b28; text-align: right; overflow-wrap: anywhere; }
@@ -317,4 +353,43 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .orders-table td[data-label="Trạng Thái"]::before { margin-bottom: 3px; }
   .orders-table td[data-label="Hành Động"] { border-top: 1px solid #eeecea; margin-top: 4px; padding-top: 8px; }
   .order-actions { min-width: 0; }
+}
+
+@media (max-width: 900px) {
+  .viewer-sidebar { grid-template-rows: auto auto auto; gap: 9px; margin-bottom: 12px; padding: 10px; }
+  .viewer-sidebar .brand-link { min-height: 34px; }
+  .viewer-tabs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; overflow: visible; padding: 0; }
+  .viewer-tabs > .tab { width: 100%; min-height: 42px; }
+  .viewer-detail-navigation { min-width: 0; }
+  .viewer-detail-links { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-left: 0; }
+  .viewer-detail-links .tab { justify-content: center; gap: 5px; padding-inline: 6px; }
+  .viewer-detail-links .tab span { font-size: .78rem; }
+}
+
+@media (max-width: 600px) {
+  .app-shell-viewer { padding: 10px 12px 24px; }
+  .app-shell-viewer .main-area { gap: 12px; }
+  .viewer-sidebar { gap: 8px; margin-bottom: 8px; padding: 9px; }
+  .viewer-sidebar .brand-link { min-height: 30px; font-size: 1.16rem; }
+  .viewer-sidebar .brand-mark { width: 30px; height: 30px; font-size: 1.05rem; }
+  .viewer-account-control > summary { min-height: 42px; padding-block: 5px; }
+  .viewer-account-control > summary > img { width: 30px; height: 30px; flex-basis: 30px; }
+  .viewer-tabs > .tab, .viewer-detail-navigation > summary { min-height: 40px; }
+  .viewer-overview { gap: 10px; }
+  .viewer-overview .v020-debt-summary-grid { gap: 10px; }
+  .viewer-overview .v020-debt-card { gap: 8px; padding: 13px 14px; border-radius: 16px; }
+  .viewer-overview .v020-debt-card__content { gap: 4px; }
+  .viewer-overview .v020-debt-card__amount { font-size: clamp(1.5rem, 7vw, 1.85rem); }
+  .viewer-overview .v020-debt-card__support { font-size: .75rem; line-height: 1.3; }
+  .viewer-overview .v020-debt-card__action { min-height: 40px; padding-block: 8px; }
+  .viewer-details-actions { grid-template-columns: minmax(0, 1fr); }
+  .viewer-empty-installments { align-items: stretch; flex-direction: column; }
+  .viewer-empty-installments .secondary-button { width: 100%; }
+  .viewer-detail-links { grid-template-columns: minmax(0, 1fr); }
+  .viewer-detail-links .tab { justify-content: flex-start; padding-inline: 12px; }
+  .viewer-detail-links .tab span { font-size: .82rem; }
+  .installment-qr-settings .payment-image-label { overflow-wrap: anywhere; }
+  .installment-qr-admin-card { padding: 13px; }
+  .installment-qr-admin-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .installment-qr-admin-heading span { text-align: left; }
 }
