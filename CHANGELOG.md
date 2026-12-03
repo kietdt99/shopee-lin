@@ -18,7 +18,8 @@
 ### Quality
 
 - Full E2E: 496 passed, 8 intentional performance skips, 0 failed; unit: 44/44; build and bundle budgets pass; local API/RLS and read-only per-plan QR catalog/ACL checks pass.
-- Production migration, hosted authorization/Storage verification, production smoke, and physical Android/banking-app verification remain outstanding.
+- The per-plan QR production migration and its read-only security verifier passed on 2026-12-03 through the authenticated Dashboard SQL Editor. The customer confirms the correct QR asset was uploaded previously; hosted verification that it is associated with the intended plan and readable by Viewer, production app smoke, and physical Android/banking-app verification remain outstanding.
+- The production migration ledger contains 12 entries through `20261123100000`; Dashboard SQL execution did not record the manually applied `20261202110000` migration. Reconcile the ledger before the next CLI-managed migration; do not run `db push` blindly.
 
 ## [0.1.3] — 2026-11-23
 

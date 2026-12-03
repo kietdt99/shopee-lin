@@ -196,3 +196,7 @@ Use **Ngày Giao** for the Admin Add Order date field as requested, and keep Add
 ## 2026-12-03 — v0.2.0 release authorization
 
 The customer authorized the v0.2.0 production release and explicitly said not to wait for another confirmation during this release. This authorizes deployment when release gates pass; it does not waive migration safety, QA, security verification, or production smoke requirements.
+
+## 2026-12-03 — v0.3.0 mobile application direction
+
+The customer confirmed that v0.3.0 will focus on a mobile application. Keep native app scope out of v0.2.0 so its Viewer UI refresh and bug fixes can ship independently. Treat Android APK as the initial planning assumption based on the customer's earlier Android build question; confirm platform coverage, distribution/update path, authentication/session behavior, and mobile QR handoff during v0.3.0 discovery before implementation.
