@@ -147,6 +147,17 @@ test('Viewer Reports route redirects to Orders and the detail navigation omits R
   const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
   await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
   await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
+
+  // Model a legacy browser-history entry from before Reports was removed.
+  await page.evaluate(() => window.history.pushState({ legacyTab: 'reports' }, '', '/?tab=reports'))
+  await navigation.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('tab') === 'orders')
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('tab') === 'installments')
 })
 
 test('Reduced motion removes progress and payment-action transitions', async ({ page }) => {
