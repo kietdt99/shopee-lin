@@ -1,5 +1,9 @@
 # Manual test plan — release QA history
 
+### v0.2.1 compact Viewer navigation follow-up — 2026-12-03
+
+- Changed Viewer mobile navigation from an expanded, content-pushing detail list to a compact popover; selecting a detail route closes it. Profile name/role remains in the accessible name at 320px while visually hidden in the compact account control. Orders/Installments smoke, route redirects, focus/touch targets, and WCAG 2.1 A/AA scans passed on Chrome mobile emulation at 320px and 390px: `pnpm exec playwright test tests/e2e/v021-viewer-visual.spec.ts --project=chrome-mobile-390 --project=chrome-mobile-320 --workers=1` — **20/20 passed**. Artifacts: `D:\qa-artifacts\shopeelin-v021-viewer-compact-final`. This is browser-emulated synthetic data; it does not replace physical S23 Ultra review or production QR verification.
+
 This checklist is the release QA plan for v0.1.3. It describes expected behavior; an unchecked item is not evidence that the flow has been tested. Use test orders where possible and clean them up before release.
 
 ### v0.2.1 Viewer visual QA — 2026-12-03

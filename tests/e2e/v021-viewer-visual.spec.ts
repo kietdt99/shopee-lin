@@ -107,6 +107,7 @@ test('Viewer Orders and Installments stay within narrow and desktop layouts', as
   const viewports = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1366, height: 768 }]
 
   for (const item of cases) {
+    if (item !== cases[0]) await page.getByText('Xem chi tiết').click()
     await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: item.tab, exact: true }).click()
     await expect(page.getByRole('heading', { name: item.heading })).toBeVisible()
     for (const viewport of viewports) {
@@ -130,7 +131,8 @@ test('Viewer Installments passes WCAG 2.1 A/AA scans and exposes no write contro
   await mockSupabase(page, 'viewer', { installmentSummary: plans, cycles: [cycle] })
   await signIn(page, 'viewer')
   const violations: string[] = []
-  await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  await page.getByText('Xem chi tiết').click()
+  await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Trả Góp', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Tạo Khoản Trả Góp|Ghi Nhận Góp/ })).toHaveCount(0)
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -172,6 +174,7 @@ test('Viewer Reports route redirects to Orders and the detail navigation omits R
   await signIn(page, 'viewer')
   await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
   await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('tab') === 'orders')
+  await page.getByText('Xem chi tiết').click()
   const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
   await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
   await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
