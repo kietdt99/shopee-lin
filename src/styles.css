@@ -552,10 +552,10 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
 .app-shell-viewer .installment-row .progress {
   width: 100%;
   height: 9px;
-  background: #f3ded6;
+  background: #f4e9e4;
 }
 .app-shell-viewer .installment-row .progress i {
-  background: linear-gradient(90deg, #ee4d2d, #f18a64);
+  background: #b83218;
 }
 .app-shell-viewer .installment-block > .hint {
   padding: 10px 12px;
