@@ -758,13 +758,19 @@ function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile
 }
 
 function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab) => void }) {
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const navigateToDetail = (nextTab: Tab) => {
+    setDetailsOpen(false)
+    onNavigate(nextTab)
+  }
+
   return <nav className="tabs viewer-tabs" aria-label="Điều hướng">
     <TabButton active={tab === 'overview'} onClick={() => onNavigate('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
-    <details className="viewer-detail-navigation" open={tab !== 'overview'}>
-      <summary><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <details className="viewer-detail-navigation" open={detailsOpen}>
+      <summary onClick={(event) => { event.preventDefault(); setDetailsOpen((open) => !open) }}><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
       <div className="viewer-detail-links">
-        <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
-        <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
+        <TabButton active={tab === 'orders'} onClick={() => navigateToDetail('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
+        <TabButton active={tab === 'installments'} onClick={() => navigateToDetail('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
       </div>
     </details>
   </nav>
