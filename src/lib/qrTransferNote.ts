@@ -65,10 +65,10 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     if (!context) return { status: 'unreadable', note: '' }
 
     const tryDecode = (sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number) => {
-      // Enlarge small candidate regions slightly so QR codes in phone captures
-      // remain legible, without shrinking the original image or adding OCR.
+      // Bound canvas work for large captures while retaining enough pixels for
+      // dense banking QR codes. Small candidates are enlarged slightly.
       const longestSide = Math.max(sourceWidth, sourceHeight)
-      const scale = Math.max(1, Math.min(1.5, 1200 / longestSide))
+      const scale = Math.min(1.5, 1200 / longestSide)
       canvas.width = Math.round(sourceWidth * scale)
       canvas.height = Math.round(sourceHeight * scale)
       context.drawImage(bitmap!, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height)
@@ -114,7 +114,10 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     let qrWithoutReadableNoteFound = false
     let qrWithUnreadableNoteFound = false
     const decodedNotes = new Set<string>()
-    for (const region of candidateRegions) {
+    for (const [index, region] of candidateRegions.entries()) {
+      // Keep the exhaustive ambiguity check from monopolizing the main thread
+      // across many poster crops; allow input, paint, and navigation between tries.
+      if (index > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
       const result = region.side === 0
         ? tryDecode(0, 0, bitmap.width, bitmap.height)
         : tryDecode(region.x, region.y, region.side, region.side)
