@@ -427,7 +427,7 @@ test('direct Orders restore waits for billing cycles before mounting the default
       { id: 'order-latest-cycle', description: 'Order in latest cycle', placed_at: '2026-11-10', amount: 1000, status: 'unpaid', billing_cycle_id: latestCycle.id },
       { id: 'order-prior-cycle', description: 'Order in prior cycle', placed_at: '2026-10-10', amount: 2000, status: 'unpaid', billing_cycle_id: priorCycle.id },
     ],
-    responseDelays: { billing_cycles: 700 },
+    responseDelays: { billing_cycles: 2500 },
   })
   await signIn(page, 'viewer')
   await page.goto('/?tab=orders')
