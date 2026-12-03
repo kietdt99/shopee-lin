@@ -156,6 +156,67 @@ test('Reduced motion removes progress and payment-action transitions', async ({ 
   expect(durations.action.split(',').every((duration) => Number.parseFloat(duration) <= 0.00001)).toBe(true)
 })
 
+test('Viewer key path has visible keyboard focus in navigation order and 44px touch targets', async ({ page }) => {
+  await page.goto('/')
+  await mockSupabase(page, 'viewer', { installmentSummary: [plans[0]], orders: [] })
+  await signIn(page, 'viewer')
+
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  const detailsToggle = navigation.locator('.viewer-detail-navigation > summary')
+  await detailsToggle.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => detailsToggle.evaluate((element) => (element.parentElement as HTMLDetailsElement).open)).toBe(true)
+
+  const ordersTab = navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })
+  const installmentsTab = navigation.getByRole('button', { name: 'Trả Góp', exact: true })
+  const reportsTab = navigation.getByRole('button', { name: 'Báo Cáo', exact: true })
+  await page.keyboard.press('Tab')
+  await expect(ordersTab).toBeFocused()
+  await expect.poll(() => ordersTab.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect(installmentsTab).toBeFocused()
+  await expect.poll(() => installmentsTab.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(reportsTab).toBeFocused()
+  await page.keyboard.press('Tab')
+  const paymentButton = page.locator('.installment-block').filter({ hasText: 'S25 Ultra' }).getByRole('button', { name: /Thanh Toán · QR/ })
+  await expect(paymentButton).toBeFocused()
+  await expect.poll(() => paymentButton.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    if (viewport.width === 320) {
+      await navigation.getByRole('button', { name: 'Tổng Quan', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Dư nợ Shopee' })).toBeVisible()
+    }
+    await detailsToggle.evaluate((element) => {
+      const details = element.parentElement as HTMLDetailsElement
+      details.open = true
+    })
+    const geometry = await page.evaluate(() => {
+      const selectors = [
+        '.viewer-detail-navigation > summary',
+        '.viewer-detail-links .tab',
+        '.viewer-overview .v020-debt-card--featured .v020-debt-card__action',
+        '.viewer-overview .v020-debt-card--installment .v020-debt-card__action',
+      ]
+      return selectors.map((selector) => {
+        const element = document.querySelector<HTMLElement>(selector)
+        if (!element) return { selector, missing: true, width: 0, height: 0 }
+        const { width, height } = element.getBoundingClientRect()
+        return { selector, missing: false, width, height }
+      })
+    })
+    for (const target of geometry) {
+      expect(target.missing, `${target.selector} should exist at ${viewport.width}px`).toBe(false)
+      expect(target.width, `${target.selector} width at ${viewport.width}px`).toBeGreaterThanOrEqual(44)
+      expect(target.height, `${target.selector} height at ${viewport.width}px`).toBeGreaterThanOrEqual(44)
+    }
+  }
+})
+
 test('Admin overview and installment controls remain available after Viewer refresh', async ({ page }) => {
   await page.goto('/')
   await mockSupabase(page, 'admin', { installmentSummary: plans })
