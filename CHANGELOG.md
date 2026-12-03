@@ -1,6 +1,17 @@
 # Changelog
 
-## [0.2.0] — Unreleased
+## [0.2.1] — Unreleased
+
+### Changed
+
+- Refresh the Viewer visual hierarchy across Overview, navigation, Orders, and Installments for clearer debt and payment scanning.
+- Remove Reports from Viewer navigation and redirect Viewer Reports deep links/history to Orders; keep Admin Reports unchanged.
+
+### Quality
+
+- Add regression coverage for responsive layouts, reduced motion, keyboard focus, touch-target sizing, Viewer Reports redirect/history behavior, and Admin Reports access.
+
+## [0.2.0] — 2026-12-03
 
 ### Added
 
