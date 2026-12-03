@@ -9,7 +9,7 @@ The supplied Excel workbook is historical data for a one-time migration only. Af
 ## Users
 
 - Admin: Can create, update, cancel, settle, and close records.
-- Viewer: Bé Lin. Can only view balances, reports, installments, and payment details.
+- Viewer: Bé Lin. Can view balances, Orders, installments, and payment details. Viewer Reports are not part of the Viewer experience; billing-cycle context remains visible in the Orders cycle filter, and each installment plan retains its own contribution history. Admin Reports remain available to Admin.
 - Viewer test: A separate Gmail plus-alias account that delivers to the Admin inbox.
 - Default display names: Admin — Bé Kịt Thần Kỳ; Viewer test — Tester Quèn; Bé Lin — Bé Lin Tốc Độ Cao. Each user can edit their own display name in the app.
 - Hồ Sơ lets a user update their display name and avatar. Email is read-only for every role and visually marked as such. Display name is required and marked with `*`. Avatars are private, user-owned JPEG/PNG/WebP files up to 2 MB; old avatar objects are retained.

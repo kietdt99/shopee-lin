@@ -150,9 +150,10 @@ export default function App() {
 
   const client = supabase
   const isAdmin = profile?.role === 'admin'
+  const displayTab = !isAdmin && tab === 'reports' ? 'orders' : tab
 
   const navigateToTab = (nextTab: Tab) => {
-    if ((nextTab === 'accounts' || nextTab === 'payment-settings') && !isAdmin) return
+    if ((nextTab === 'accounts' || nextTab === 'payment-settings' || nextTab === 'reports') && !isAdmin) return
     setTab(nextTab)
     const nextUrl = urlForTab(nextTab)
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
@@ -163,8 +164,9 @@ export default function App() {
     const restoreTabFromUrl = () => {
       const currentUrl = new URL(window.location.href)
       const requestedTab = tabFromUrl(currentUrl)
-      const adminOnlyTab = requestedTab === 'accounts' || requestedTab === 'payment-settings'
-      const nextTab = adminOnlyTab && !loading && !isAdmin ? 'overview' : requestedTab
+      const restrictedTab = requestedTab === 'accounts' || requestedTab === 'payment-settings' || requestedTab === 'reports'
+      const fallbackTab = requestedTab === 'reports' ? 'orders' : 'overview'
+      const nextTab = restrictedTab && !loading && !isAdmin ? fallbackTab : requestedTab
       setTab(nextTab)
 
       const rawTab = currentUrl.searchParams.get('tab')
@@ -416,7 +418,7 @@ export default function App() {
           <TabButton active={tab === 'payment-settings'} onClick={() => navigateToTab('payment-settings')} icon={<QrCode size={18} />} label="Thanh Toán" />
         </nav> : <>
           <ViewerAccountControl profile={profile} onEdit={() => setShowDisplayName(true)} onSignOut={() => void signOut()} />
-          <ViewerNavigation tab={tab} onNavigate={navigateToTab} />
+          <ViewerNavigation tab={displayTab} onNavigate={navigateToTab} />
         </>}
         {isAdmin && <div className="sidebar-footer">
           <SidebarProfile profile={profile} onEdit={() => setShowDisplayName(true)} onSignOut={() => void signOut()} />
@@ -425,13 +427,13 @@ export default function App() {
       </aside>
 
       <div className="main-area">
-        {tab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
-      {tab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={async () => { await loadData() }} onCreateConfirmed={(savedOrder, cycle) => {
+        {displayTab === 'overview' && <Overview outstanding={outstanding} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} hasPaymentQr={Boolean(paymentQrUrl)} isAdmin={isAdmin} onPay={() => setShowPayCard(true)} onPayInstallment={setPayingInstallmentPlanId} onRetryPlanQr={refreshInstallmentQrUrl} onNavigate={navigateToTab} />}
+      {displayTab === 'orders' && <OrdersPanel orders={orders} allocations={allocations} cycles={cycles} isAdmin={isAdmin} onUpdated={async () => { await loadData() }} onCreateConfirmed={(savedOrder, cycle) => {
         setOrders((current) => current.some((item) => item.id === savedOrder.id) ? current.map((item) => item.id === savedOrder.id ? savedOrder : item) : [savedOrder, ...current])
         setCycles((current) => current.some((item) => item.id === cycle.id) ? current.map((item) => item.id === cycle.id ? { ...item, ...cycle } : item) : [cycle, ...current].sort((left, right) => right.starts_on.localeCompare(left.starts_on)))
       }} />}
-        {tab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
-        {tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
+        {displayTab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
+        {isAdmin && tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
         {tab === 'accounts' && isAdmin && <AccountsPanel accounts={accounts} />}
         {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} onRefreshPlanQr={refreshInstallmentQrUrl} onSaved={loadData} />}
       </div>
@@ -761,7 +763,6 @@ function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab
       <div className="viewer-detail-links">
         <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
         <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
-        <TabButton active={tab === 'reports'} onClick={() => onNavigate('reports')} icon={<ReceiptText size={18} />} label="Báo Cáo" />
       </div>
     </details>
   </nav>
@@ -778,6 +779,7 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
           title="Dư nợ Shopee"
           amountLabel={formatVnd(outstanding)}
           supportingText={outstanding > 0 ? 'Sau các khoản thanh toán và điều chỉnh đã ghi nhận.' : 'Hiện không còn dư nợ Shopee.'}
+          icon={<Package size={19} />}
           actionLabel="Thanh Toán"
           actionDisabled={outstanding <= 0 || !hasPaymentQr}
           actionDisabledReason={!hasPaymentQr ? 'Chưa có ảnh QR thanh toán.' : 'Hiện không có dư nợ cần thanh toán.'}
@@ -804,9 +806,15 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
             title={`Còn trả góp · ${plan.name}`}
             amountLabel={formatVnd(remaining)}
             supportingText={[supportingText, transferNoteLabel, overageWarning].filter(Boolean).join(' ')}
+            icon={<CreditCard size={19} />}
+            progress={plan.total_amount > 0 ? {
+              value: Math.round((plan.total_paid / plan.total_amount) * 100),
+              label: 'Đã góp',
+              detail: `${formatVnd(plan.total_paid)} / ${formatVnd(plan.total_amount)}`,
+            } : undefined}
             actionLabel={remaining > 0 && plan.payment_qr_image_path ? (qrState.status === 'error' ? 'Thử tải lại QR' : 'Thanh Toán') : undefined}
             actionDisabled={remaining === 0 || !plan.payment_qr_image_path || qrState.status === 'loading'}
-            variant="standard"
+            variant="installment"
             onAction={() => {
               if (qrState.status === 'error') {
                 void onRetryPlanQr(plan.id).finally(() => onPayInstallment(plan.id))
@@ -824,7 +832,6 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
         <div className="viewer-details-actions" aria-label="Xem chi tiết">
           <button type="button" onClick={() => onNavigate('orders')}><Package size={17} aria-hidden="true" />Đơn Hàng</button>
           <button type="button" onClick={() => onNavigate('installments')}><CreditCard size={17} aria-hidden="true" />Trả Góp</button>
-          <button type="button" onClick={() => onNavigate('reports')}><ReceiptText size={17} aria-hidden="true" />Báo Cáo</button>
         </div>
       </section>
     </section>
@@ -1189,7 +1196,7 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
       </div>
     </section>
     {isAdmin && selectedOrders.length > 0 && <section className="selection-bar"><span>Chọn {selectedOrders.length} Đơn · tổng {formatVnd(selectedAmount)}</span><button className="primary-button compact" disabled={busy} onClick={() => setShowPaymentConfirm(true)}><CheckCircle2 size={17} />Ghi Nhận Đã Thanh Toán</button></section>}
-    <section className="list-card orders-list">
+    <section className={`list-card orders-list${isAdmin ? '' : ' viewer-orders-list'}`}>
       {orders.length === 0 ? <p className="empty-state">Chưa Có Đơn Hàng.</p> : filteredOrders.length === 0 ? <p className="empty-state">Không Tìm Thấy Đơn Hàng Phù Hợp.</p> : <div className="orders-table-scroll"><table className="orders-table">
         <thead><tr>
           <th className="selection-heading"><span className="sr-only">Chọn</span></th>
@@ -1362,7 +1369,7 @@ function InstallmentsPanel({ plans, installmentQrStates, installmentQrNotes, isA
       <div><p className="eyebrow">Khoản riêng</p><h2>Trả Góp</h2></div>
       {isAdmin && <button className="primary-button compact" type="button" onClick={() => setShowCreate(true)}><Plus size={18} aria-hidden="true" />Tạo Khoản Trả Góp</button>}
     </div>
-    <section className="list-card">
+    <section className={`list-card${isAdmin ? '' : ' viewer-installments-list'}`}>
       {plans.length === 0 ? <p className="empty-state">Chưa có khoản trả góp.</p> : plans.map((plan) => {
         const remaining = Math.max(0, plan.total_amount - plan.total_paid)
         const qrState = installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }

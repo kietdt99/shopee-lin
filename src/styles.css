@@ -94,7 +94,8 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .viewer-overview { gap: 14px; }
 .viewer-empty-installments { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #e7e5e4; border-radius: 14px; background: #fff; }
 .viewer-empty-installments p { margin: 0; color: #716b67; }
-.viewer-details-card > p { margin: 12px 0 0; color: #716b67; font-size: .88rem; }
+.viewer-details-card { border-color: #e7ddd7; border-left: 4px solid #ee4d2d; background: linear-gradient(135deg, #f7f1ed, #fff 72%); box-shadow: 0 10px 24px rgba(76, 44, 32, .055); }
+.viewer-details-card > p { margin: 12px 0 0; color: #625c58; font-size: .88rem; }
 .viewer-details-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .viewer-details-actions button { display: inline-flex; min-width: 0; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 9px 10px; border: 1px solid #e7e5e4; border-radius: 11px; color: #4b4541; background: #fff; font: inherit; font-size: .86rem; font-weight: 700; }
 .viewer-details-actions button:hover, .viewer-details-actions button:focus-visible { border-color: #ffc5b5; background: #fff2ed; color: #b83218; }
@@ -385,11 +386,12 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .viewer-tabs > .tab, .viewer-detail-navigation > summary { min-height: 40px; }
   .viewer-overview { gap: 10px; }
   .viewer-overview .v020-debt-summary-grid { gap: 10px; }
-  .viewer-overview .v020-debt-card { gap: 8px; padding: 13px 14px; border-radius: 16px; }
-  .viewer-overview .v020-debt-card__content { gap: 4px; }
-  .viewer-overview .v020-debt-card__amount { font-size: clamp(1.5rem, 7vw, 1.85rem); }
-  .viewer-overview .v020-debt-card__support { font-size: .75rem; line-height: 1.3; }
-  .viewer-overview .v020-debt-card__action { min-height: 40px; padding-block: 8px; }
+  .viewer-overview .v020-debt-card { gap: 10px; padding: 16px; border-radius: 20px; }
+  .viewer-overview .v020-debt-card__content { gap: 7px; }
+  .viewer-overview .v020-debt-card__amount { font-size: clamp(1.7rem, 8vw, 2.1rem); }
+  .viewer-overview .v020-debt-card--featured .v020-debt-card__amount { font-size: clamp(1.9rem, 8.5vw, 2.35rem); }
+  .viewer-overview .v020-debt-card__support { font-size: .8rem; line-height: 1.4; }
+  .viewer-overview .v020-debt-card__action { min-height: 48px; padding-block: 10px; }
   .viewer-details-actions { grid-template-columns: minmax(0, 1fr); }
   .viewer-empty-installments { align-items: stretch; flex-direction: column; }
   .viewer-empty-installments .secondary-button { width: 100%; }
@@ -400,4 +402,242 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .installment-qr-admin-card { padding: 13px; }
   .installment-qr-admin-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .installment-qr-admin-heading span { text-align: left; }
+}
+
+/* v0.2.1 Viewer presentation: keep Admin screens on their existing styling. */
+.app-shell-viewer .viewer-sidebar {
+  border-color: #eadfd9;
+  background: linear-gradient(165deg, #fff 0%, #fffaf7 100%);
+  box-shadow: 0 12px 30px rgba(73, 42, 30, .075);
+}
+.app-shell-viewer .viewer-tabs > .tab {
+  min-height: 46px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 650;
+}
+.app-shell-viewer .viewer-tabs > .tab.active {
+  border-color: #f2cfc3;
+  background: #fff0e9;
+  box-shadow: inset 3px 0 0 var(--shopee-orange), 0 4px 12px rgba(126, 53, 30, .06);
+}
+.app-shell-viewer .viewer-detail-navigation > summary {
+  min-height: 48px;
+  border-color: #eadfd9;
+  background: #fffaf7;
+}
+.app-shell-viewer .viewer-detail-navigation[open] > summary {
+  border-color: #f2cfc3;
+  color: #8c321d;
+  background: #fff0e9;
+}
+.app-shell-viewer .viewer-detail-links .tab {
+  min-height: 44px;
+  background: #fff;
+}
+.app-shell-viewer .viewer-detail-links .tab.active {
+  background: #fff0e9;
+}
+.app-shell-viewer .viewer-account-control > summary {
+  border-color: #eadfd9;
+  background: #fff;
+}
+.app-shell-viewer .viewer-details-card {
+  border-radius: 18px;
+}
+.app-shell-viewer .viewer-details-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-shell-viewer .orders-page-heading h2,
+.app-shell-viewer .report-panel .page-heading h2,
+.app-shell-viewer > .main-area .page-heading h2 {
+  letter-spacing: -.025em;
+}
+.app-shell-viewer .order-tools {
+  align-items: stretch;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #eee2dc;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #fff 0%, #fffaf7 100%);
+  box-shadow: 0 8px 22px rgba(76, 44, 32, .05);
+}
+.app-shell-viewer .order-search input,
+.app-shell-viewer .filter-select > summary,
+.app-shell-viewer .orders-mobile-sort select {
+  border-color: #e6d9d2;
+}
+.app-shell-viewer .order-search input:focus-visible,
+.app-shell-viewer .filter-select > summary:focus-visible,
+.app-shell-viewer .orders-mobile-sort select:focus-visible {
+  outline: 2px solid var(--shopee-orange);
+  outline-offset: 2px;
+}
+.app-shell-viewer .cycle-payment-summary {
+  border-color: #f0d9d0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fff8f4, #fff 76%);
+  box-shadow: 0 10px 24px rgba(76, 44, 32, .065);
+}
+.app-shell-viewer .cycle-payment-metric {
+  border-color: #f0e4de;
+  background: rgba(255,255,255,.8);
+}
+.app-shell-viewer .orders-list {
+  border-color: #e9dfda;
+  border-radius: 18px;
+  box-shadow: 0 12px 28px rgba(45, 34, 28, .06);
+}
+.app-shell-viewer .orders-table th {
+  color: #51443d;
+  background: #fbf6f3;
+}
+.app-shell-viewer .orders-table td {
+  border-color: #f0e9e5;
+}
+.app-shell-viewer .orders-table .order-row:hover:not(.is-deleted) {
+  background: #fffaf7;
+}
+.app-shell-viewer .orders-table .order-row.is-paid {
+  color: #625c58;
+  background: #f8f6f4;
+}
+
+.app-shell-viewer .viewer-installments-list {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell-viewer .viewer-installments-list > .empty-state {
+  padding: 28px 18px;
+  border: 1px dashed #e6c9bd;
+  border-radius: 18px;
+  background: #fffaf7;
+}
+.app-shell-viewer .installment-block {
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #eedbd3;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #fff 0%, #fffaf7 100%);
+  box-shadow: 0 8px 22px rgba(76, 44, 32, .055);
+}
+.app-shell-viewer .installment-block:last-child {
+  border-bottom: 1px solid #eedbd3;
+}
+.app-shell-viewer .installment-row {
+  align-items: flex-start;
+  gap: 18px;
+}
+.app-shell-viewer .installment-row > div {
+  gap: 8px;
+}
+.app-shell-viewer .installment-row > div > strong {
+  color: #302b28;
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+.app-shell-viewer .installment-row > strong {
+  color: #8d321d;
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell-viewer .installment-row small {
+  margin-top: 2px;
+}
+.app-shell-viewer .installment-row .progress {
+  width: 100%;
+  height: 9px;
+  background: #f3ded6;
+}
+.app-shell-viewer .installment-row .progress i {
+  background: linear-gradient(90deg, #ee4d2d, #f18a64);
+}
+.app-shell-viewer .installment-block > .hint {
+  padding: 10px 12px;
+  border: 1px solid #f0e4de;
+  border-radius: 12px;
+  background: rgba(255,255,255,.8);
+  line-height: 1.45;
+}
+.app-shell-viewer .payment-history {
+  gap: 0;
+  padding: 2px 12px;
+  border: 1px solid #f0e4de;
+  border-radius: 14px;
+  background: #fff;
+}
+.app-shell-viewer .payment-history > div {
+  align-items: flex-start;
+  padding: 11px 0;
+}
+.app-shell-viewer .payment-history > div:last-child {
+  border-bottom: 0;
+}
+.app-shell-viewer .payment-history strong {
+  color: #302b28;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.app-shell-viewer .installment-block > .secondary-button {
+  min-height: 48px;
+}
+
+@media (max-width: 600px) {
+  .app-shell-viewer .order-tools {
+    gap: 9px;
+    padding: 10px;
+    border-radius: 16px;
+  }
+  .app-shell-viewer .orders-table tbody {
+    gap: 9px;
+    padding: 9px;
+  }
+  .app-shell-viewer .orders-table .order-row {
+    border-color: #eee2dc;
+    border-radius: 15px;
+    box-shadow: 0 3px 10px rgba(76, 44, 32, .035);
+  }
+  .app-shell-viewer .viewer-installments-list {
+    gap: 10px;
+    padding: 0;
+  }
+  .app-shell-viewer .installment-block {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .app-shell-viewer .installment-row {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .app-shell-viewer .installment-row > strong {
+    width: 100%;
+    justify-items: start;
+    text-align: left;
+  }
+  .app-shell-viewer .payment-history {
+    padding-inline: 10px;
+  }
+  .app-shell-viewer .payment-history > div {
+    gap: 10px;
+  }
+  .app-shell-viewer .payment-history span {
+    min-width: 0;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-viewer .viewer-tabs > .tab,
+  .app-shell-viewer .viewer-detail-navigation > summary,
+  .app-shell-viewer .orders-table .order-row,
+  .app-shell-viewer .installment-block,
+  .app-shell-viewer .installment-row .progress i {
+    transition: none;
+  }
 }

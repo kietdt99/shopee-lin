@@ -32,7 +32,7 @@ test('Viewer gets compact detail navigation and each eligible plan opens its own
   await page.getByText('Xem chi tiết').click()
   await expect(navigation.getByRole('button', { name: 'Đơn Hàng' })).toBeVisible()
   await expect(navigation.getByRole('button', { name: 'Trả Góp' })).toBeVisible()
-  await expect(navigation.getByRole('button', { name: 'Báo Cáo' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
   await navigation.getByRole('button', { name: 'Trả Góp' }).click()
   const installmentList = page.locator('.installment-block')
   await expect(installmentList.filter({ hasText: 'Khoản màu hổ phách' }).locator('.installment-qr-overage-warning')).toHaveCount(0)
