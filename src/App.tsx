@@ -749,7 +749,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
 
 function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile; onEdit: () => void; onSignOut: () => void }) {
   return <details className="viewer-account-control">
-    <summary><img src={defaultAvatar} alt="" /><span><strong>{profile.full_name}</strong><small>Viewer</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <summary aria-label={`Tài khoản của ${profile.full_name}, Viewer`}><img src={defaultAvatar} alt="" /><span><strong>{profile.full_name}</strong><small>Viewer</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
     <div className="viewer-account-actions">
       <button type="button" className="sidebar-action" onClick={onEdit}><Pencil size={15} aria-hidden="true" />Hồ Sơ</button>
       <button type="button" className="sidebar-action" onClick={onSignOut}><LogOut size={15} aria-hidden="true" />Đăng Xuất</button>
@@ -766,7 +766,7 @@ function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab
 
   return <nav className="tabs viewer-tabs" aria-label="Điều hướng">
     <TabButton active={tab === 'overview'} onClick={() => onNavigate('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
-    <details className="viewer-detail-navigation" open={detailsOpen}>
+    <details className="viewer-detail-navigation" data-active={tab === 'orders' || tab === 'installments'} open={detailsOpen}>
       <summary onClick={(event) => { event.preventDefault(); setDetailsOpen((open) => !open) }}><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
       <div className="viewer-detail-links">
         <TabButton active={tab === 'orders'} onClick={() => navigateToDetail('orders')} icon={<Package size={18} />} label="Đơn Hàng" />

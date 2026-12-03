@@ -388,21 +388,86 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
 @media (max-width: 600px) {
   .app-shell-viewer { padding: 10px 12px 24px; }
   .app-shell-viewer .main-area { gap: 12px; }
-  .viewer-sidebar { gap: 8px; margin-bottom: 8px; padding: 9px; }
-  .viewer-sidebar .brand-link { min-height: 30px; font-size: 1.16rem; }
+  .app-shell-viewer .viewer-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 18px;
+  }
+  .app-shell-viewer .viewer-sidebar > .brand-link {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    font-size: 1.08rem;
+  }
   .viewer-sidebar .brand-mark { width: 30px; height: 30px; font-size: 1.05rem; }
-  .viewer-account-control > summary { min-height: 42px; padding-block: 5px; }
+  .app-shell-viewer .viewer-account-control { grid-column: 2; grid-row: 1; max-width: 52vw; }
+  .app-shell-viewer .viewer-account-control > summary { min-height: 44px; padding: 4px; border-color: transparent; background: transparent; }
   .viewer-account-control > summary > img { width: 30px; height: 30px; flex-basis: 30px; }
-  .viewer-tabs > .tab, .viewer-detail-navigation > summary { min-height: 40px; }
+  .app-shell-viewer .viewer-account-control > summary > span { max-width: 104px; }
+  .app-shell-viewer .viewer-account-control > summary strong { font-size: .82rem; }
+  .app-shell-viewer .viewer-account-control[open] .viewer-account-actions {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 4px);
+    right: 0;
+    width: 154px;
+    padding: 8px;
+    border: 1px solid #eadfd9;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 28px rgba(55, 35, 27, .16);
+  }
+  .app-shell-viewer .viewer-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    overflow: visible;
+    padding: 0;
+  }
+  .app-shell-viewer .viewer-tabs > .tab { gap: 6px; padding-inline: 8px; }
+  .app-shell-viewer .viewer-tabs > .tab,
+  .app-shell-viewer .viewer-detail-navigation > summary { width: 100%; min-height: 44px; }
+  .app-shell-viewer .viewer-detail-navigation > summary { gap: 6px; padding-inline: 8px; font-size: .84rem; white-space: nowrap; }
+  .app-shell-viewer .viewer-detail-navigation { position: relative; min-width: 0; }
+  .app-shell-viewer .viewer-detail-navigation[data-active="true"] > summary {
+    border-color: #f2cfc3;
+    color: #8c321d;
+    background: #fff0e9;
+  }
+  .app-shell-viewer .viewer-detail-navigation[open] .viewer-detail-links {
+    position: absolute;
+    z-index: 15;
+    top: calc(100% + 5px);
+    right: 0;
+    width: min(284px, calc(100vw - 44px));
+    padding: 8px;
+    border: 1px solid #eadfd9;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 14px 32px rgba(55, 35, 27, .17);
+  }
+  .app-shell-viewer .viewer-detail-links .tab { min-height: 44px; border-color: #f0e5df; }
   .viewer-overview { gap: 10px; }
   .viewer-overview .v020-debt-summary-grid { gap: 10px; }
-  .viewer-overview .v020-debt-card { gap: 10px; padding: 16px; border-radius: 20px; }
+  .viewer-overview .v020-debt-card { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-height: 128px; padding: 14px; border-radius: 18px; }
   .viewer-overview .v020-debt-card__content { gap: 7px; }
-  .viewer-overview .v020-debt-card__amount { font-size: clamp(1.7rem, 8vw, 2.1rem); }
-  .viewer-overview .v020-debt-card--featured .v020-debt-card__amount { font-size: clamp(1.9rem, 8.5vw, 2.35rem); }
-  .viewer-overview .v020-debt-card__support { font-size: .8rem; line-height: 1.4; }
-  .viewer-overview .v020-debt-card__action { min-height: 48px; padding-block: 10px; }
-  .viewer-details-actions { grid-template-columns: minmax(0, 1fr); }
+  .viewer-overview .v020-debt-card__heading { gap: 7px; }
+  .viewer-overview .v020-debt-card__icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 10px; }
+  .viewer-overview .v020-debt-card__title { font-size: .82rem; line-height: 1.3; }
+  .viewer-overview .v020-debt-card__amount,
+  .viewer-overview .v020-debt-card--featured .v020-debt-card__amount { font-size: clamp(1.38rem, 6.8vw, 1.72rem); letter-spacing: -.04em; }
+  .viewer-overview .v020-debt-card__support { font-size: .75rem; line-height: 1.35; }
+  .viewer-overview .v020-debt-card__action { grid-column: 2; grid-row: 1; width: auto; min-width: 96px; min-height: 44px; padding: 9px 11px; border-radius: 12px; font-size: .82rem; white-space: normal; }
+  .viewer-details-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .viewer-empty-installments { align-items: stretch; flex-direction: column; }
   .viewer-empty-installments .secondary-button { width: 100%; }
   .viewer-detail-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -412,6 +477,11 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .installment-qr-admin-card { padding: 13px; }
   .installment-qr-admin-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .installment-qr-admin-heading span { text-align: left; }
+}
+
+@media (max-width: 360px) {
+  .app-shell-viewer .viewer-account-control > summary > span { display: none; }
+  .app-shell-viewer .viewer-account-control > summary { gap: 4px; }
 }
 
 /* v0.2.1 Viewer presentation: keep Admin screens on their existing styling. */
