@@ -245,6 +245,11 @@ These Playwright cases intercept Supabase Auth, PostgREST, RPC, and Storage. The
 - [ ] Default payment note displays exactly: **“Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘”**; an Admin-saved note is trimmed and shown to Viewer after reload.
 - [ ] No UI claims that transfers are automatically detected or verified; Admin still records payment after confirming money arrived.
 
+## v0.2.1 Viewer navigation update
+
+- [x] Remove the Viewer “Xem chi tiết” dropdown and expose Tổng Quan, Đơn Hàng, and Trả Góp as direct navigation actions. Remove the duplicate detail links from the overview context card.
+- [x] Verify direct navigation, keyboard focus, touch target sizing, Viewer refresh behavior, Admin navigation, and QR flows on Chrome desktop and emulated 390px/320px mobile viewports: 57/57 passed with `pnpm exec playwright test tests/e2e/v021-viewer-visual.spec.ts tests/e2e/v020-viewer-qr.spec.ts --project=chrome-desktop --project=chrome-mobile-390 --project=chrome-mobile-320 --workers=1` (2026-12-03). This is browser emulation, not physical-device QA.
+
 ## Release gate
 
 - [ ] Complete manual checks above on local Supabase-backed UI at mobile and desktop widths; record failures and retest fixes.
