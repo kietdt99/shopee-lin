@@ -197,6 +197,10 @@ Use **Ngày Giao** for the Admin Add Order date field as requested, and keep Add
 
 **Source:** Customer direction, approved by PM for v0.2.1: Viewer does not use Reports; preserve Admin Reports. Remove Reports from Viewer navigation and Overview detail links. A Viewer who enters `?tab=reports` directly, refreshes on that URL, or reaches it through browser history is routed to Orders and the URL is normalized to the Orders tab. Admin Report access and behavior remain unchanged. Keep billing-cycle context reachable through the existing Orders cycle filter/date range and per-plan contribution history through Installments; do not add a replacement Viewer report summary in this scope.
 
+## 2026-12-03 — Remove the Viewer “Xem chi tiết” dropdown
+
+**Source:** Customer direction after reviewing the mobile navigation: the app has few Viewer destinations, so a separate “Xem chi tiết” dropdown adds unnecessary bulk. Replace it with direct Tổng Quan, Đơn Hàng, and Trả Góp navigation actions; remove duplicate Orders/Installments links from the Overview context card. Keep Viewer Reports absent, preserve the Admin navigation, and retain direct URL, refresh, and browser-history behavior for allowed Viewer destinations.
+
 ## 2026-12-03 — v0.2.0 release authorization
 
 The customer authorized the v0.2.0 production release and explicitly said not to wait for another confirmation during this release. This authorizes deployment when release gates pass; it does not waive migration safety, QA, security verification, or production smoke requirements.
