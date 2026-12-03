@@ -478,7 +478,7 @@ test('Admin payment settings reject unsupported and oversized image files before
   expect(mock.requests.some((request) => request.method === 'POST' && request.path.includes('/object/payment-qr/'))).toBe(false)
 })
 
-test('Viewer can open orders, installments, and reports on responsive layouts', async ({ page, expectNoHorizontalOverflow }) => {
+test('Viewer can open orders and installments without Reports on responsive layouts', async ({ page, expectNoHorizontalOverflow }) => {
   await mockSupabase(page, 'viewer')
   await signIn(page, 'viewer')
 
@@ -493,9 +493,7 @@ test('Viewer can open orders, installments, and reports on responsive layouts', 
   await expect(page.getByRole('button', { name: 'Ghi Nhận Lần Góp' })).toHaveCount(0)
   await expectNoHorizontalOverflow()
 
-  await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Khóa sổ kỳ này' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
   await expectNoHorizontalOverflow()
 })
 
