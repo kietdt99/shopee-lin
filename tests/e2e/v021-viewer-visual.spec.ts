@@ -90,7 +90,7 @@ test('Viewer overview has no clipping or overlap across the v0.2.1 viewport matr
   }
 })
 
-test('Viewer Orders, Installments, and Reports stay within narrow and desktop layouts', async ({ page, expectNoHorizontalOverflow }, testInfo) => {
+test('Viewer Orders and Installments stay within narrow and desktop layouts', async ({ page, expectNoHorizontalOverflow }, testInfo) => {
   await page.goto('/')
   await mockSupabase(page, 'viewer', {
     installmentSummary: plans,
@@ -103,7 +103,6 @@ test('Viewer Orders, Installments, and Reports stay within narrow and desktop la
   const cases = [
     { tab: 'Đơn Hàng', heading: 'Đơn hàng', file: 'orders' },
     { tab: 'Trả Góp', heading: 'Trả Góp', file: 'installments' },
-    { tab: 'Báo Cáo', heading: 'Báo cáo kỳ', file: 'reports' },
   ] as const
   const viewports = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1366, height: 768 }]
 
@@ -126,19 +125,28 @@ test('Viewer Orders, Installments, and Reports stay within narrow and desktop la
   }
 })
 
-test('Viewer Installments and Reports pass WCAG 2.1 A/AA scans and expose no write controls', async ({ page }) => {
+test('Viewer Installments passes WCAG 2.1 A/AA scans and exposes no write controls', async ({ page }) => {
   await page.goto('/')
   await mockSupabase(page, 'viewer', { installmentSummary: plans, cycles: [cycle] })
   await signIn(page, 'viewer')
   const violations: string[] = []
-  for (const [tab, heading] of [['Trả Góp', 'Trả Góp'], ['Báo Cáo', 'Báo cáo kỳ']] as const) {
-    await page.getByRole('button', { name: tab, exact: true }).click()
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Tạo Khoản Trả Góp|Ghi Nhận Góp/ })).toHaveCount(0)
-    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    violations.push(...result.violations.map((item) => `${tab}: ${item.id} — ${item.help}: ${item.nodes.map((node) => node.target.join(' ')).join(', ')}`))
-  }
-  expect(violations, 'WCAG violations on Viewer Installments and Reports').toEqual([])
+  await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Tạo Khoản Trả Góp|Ghi Nhận Góp/ })).toHaveCount(0)
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  violations.push(...result.violations.map((item) => `Trả Góp: ${item.id} — ${item.help}: ${item.nodes.map((node) => node.target.join(' ')).join(', ')}`))
+  expect(violations, 'WCAG violations on Viewer Installments').toEqual([])
+})
+
+test('Viewer Reports route redirects to Orders and the detail navigation omits Reports', async ({ page }) => {
+  await mockSupabase(page, 'viewer', { installmentSummary: plans })
+  await page.goto('/?tab=reports')
+  await signIn(page, 'viewer')
+  await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('tab') === 'orders')
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
 })
 
 test('Reduced motion removes progress and payment-action transitions', async ({ page }) => {
@@ -169,7 +177,6 @@ test('Viewer key path has visible keyboard focus in navigation order and 44px to
 
   const ordersTab = navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })
   const installmentsTab = navigation.getByRole('button', { name: 'Trả Góp', exact: true })
-  const reportsTab = navigation.getByRole('button', { name: 'Báo Cáo', exact: true })
   await page.keyboard.press('Tab')
   await expect(ordersTab).toBeFocused()
   await expect.poll(() => ordersTab.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
@@ -178,8 +185,6 @@ test('Viewer key path has visible keyboard focus in navigation order and 44px to
   await expect.poll(() => installmentsTab.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
-  await page.keyboard.press('Tab')
-  await expect(reportsTab).toBeFocused()
   await page.keyboard.press('Tab')
   const paymentButton = page.locator('.installment-block').filter({ hasText: 'S25 Ultra' }).getByRole('button', { name: /Thanh Toán · QR/ })
   await expect(paymentButton).toBeFocused()
@@ -228,4 +233,18 @@ test('Admin overview and installment controls remain available after Viewer refr
   await expect(page.getByRole('button', { name: 'Ghi Nhận Lần Góp' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()
   await expect(page.getByRole('button', { name: /Khóa sổ kỳ này|Mở khóa kỳ/ })).toHaveCount(0)
+})
+
+test('Admin Reports remain accessible and show selected-cycle totals', async ({ page }) => {
+  await mockSupabase(page, 'admin', {
+    installmentSummary: plans,
+    cycles: [cycle],
+    orders: [{ id: 'v021-admin-report-order', description: 'Synthetic Admin report order', placed_at: '2026-12-01', amount: 25_000, status: 'unpaid', billing_cycle_id: cycle.id }],
+  })
+  await page.goto('/')
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
+  await expect(page.getByText('Synthetic Admin report order')).toBeVisible()
+  await expect(page.locator('.metric').filter({ hasText: 'Đơn phát sinh' }).locator('strong')).toHaveText('25.000 ₫')
 })
