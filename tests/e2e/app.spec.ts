@@ -445,7 +445,7 @@ test('direct Payment Settings restore waits for persisted settings before initia
   const savedNote = 'Nội dung thanh toán riêng đã lưu trước đó'
   const mock = await mockSupabase(page, 'admin', {
     paymentSettings: { singleton: true, note: savedNote, qr_image_path: null, installment_qr_image_path: null, updated_at: '', updated_by: null },
-    responseDelays: { payment_settings: 700 },
+    responseDelays: { payment_settings: 2500 },
   })
   await signIn(page, 'admin')
   await page.goto('/?tab=payment-settings')
