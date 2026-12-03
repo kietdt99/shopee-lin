@@ -127,6 +127,19 @@ test('Admin extracts a note from a synthetic full-screen capture with a lower-ce
   await expect(card.getByRole('button', { name: 'Lưu QR Cho Khoản Này' })).toBeEnabled()
 })
 
+test('Admin extracts a note from a synthetic poster with a tightly framed QR near the measured S25 poster geometry', async ({ page }) => {
+  await page.goto('/')
+  await openAdminQrSettings(page)
+  const card = page.locator('.installment-qr-admin-card').filter({ hasText: 'S25 Ultra' })
+  const note = 'synthetic measured poster note s25'
+  const poster = await makePosterQr(page, note, { width: 1256, height: 1757, qrSideRatio: 0.723, centerXRatio: 0.5, centerYRatio: 0.523 })
+  expect(poster.byteLength).toBeLessThanOrEqual(2 * 1024 * 1024)
+  await card.getByLabel('Ảnh QR cho S25 Ultra').setInputFiles({ name: 'synthetic-measured-poster.png', mimeType: 'image/png', buffer: poster })
+
+  await expect(card.locator('.installment-qr-transfer-note')).toContainText(note)
+  await expect(card.getByRole('button', { name: 'Lưu QR Cho Khoản Này' })).toBeEnabled()
+})
+
 test('Admin rejects an ambiguous synthetic note and keeps the existing QR active', async ({ page }) => {
   await page.goto('/')
   const mock = await openAdminQrSettings(page)

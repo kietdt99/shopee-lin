@@ -96,7 +96,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     }
 
     candidateRegions.push({ x: 0, y: 0, side: 0 })
-    const cropRatios = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.63, 0.58, 0.52, 0.46]
+    const cropRatios = [1, 0.94, 0.88, 0.82, 0.76, 0.72, 0.70, 0.64, 0.63, 0.58, 0.52, 0.46]
     for (const ratio of cropRatios) {
       const side = shortSide * ratio
       addSquareRegion(side, 0.5, 0.52)
