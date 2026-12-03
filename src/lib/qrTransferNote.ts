@@ -67,70 +67,73 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     const tryDecode = (sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number) => {
       // Poster screenshots often place the QR away from the center of the full
       // phone screen. Snap crop geometry to whole source pixels so QR modules
-      // are not blurred by fractional-pixel resampling.
+      // are not blurred by fractional-pixel resampling. Enlarge small candidate
+      // regions slightly so QR modules remain legible on phone captures.
       const cropX = Math.round(sourceX)
       const cropY = Math.round(sourceY)
+      const longestSide = Math.max(sourceWidth, sourceHeight)
+      const scale = Math.max(1, Math.min(1.5, 1200 / longestSide))
       const cropWidth = Math.round(sourceWidth)
       const cropHeight = Math.round(sourceHeight)
-      canvas.width = cropWidth
-      canvas.height = cropHeight
+      canvas.width = Math.round(cropWidth * scale)
+      canvas.height = Math.round(cropHeight * scale)
       context.drawImage(bitmap!, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height)
       const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
       const decoded = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' })
-      return decoded ? parseQrTransferNote(decoded.data) : { status: 'unreadable', note: '' } as const
+      return decoded ? parseQrTransferNote(decoded.data) : null
     }
 
-    const fullImageResult = tryDecode(0, 0, bitmap.width, bitmap.height)
-    if (fullImageResult.status === 'found' || fullImageResult.status === 'ambiguous') return fullImageResult
-
-    // Styled payment cards can surround a large QR with text and logos. Try a
-    // centered square crop before declaring it unreadable; never read printed text.
-    const cropSide = Math.min(bitmap.width, bitmap.height) * 0.72
-    const cropX = (bitmap.width - cropSide) / 2
-    const centerY = bitmap.height * 0.52
-    const cropY = Math.max(0, Math.min(bitmap.height - cropSide, centerY - cropSide / 2))
-    const centeredResult = tryDecode(cropX, cropY, cropSide, cropSide)
-    if (centeredResult.status === 'found' || centeredResult.status === 'ambiguous') return centeredResult
-    let qrWithoutNoteFound = fullImageResult.status === 'missing' || centeredResult.status === 'missing'
-
-    // Full-frame VietQR cards can place the square QR at about 82% of the
-    // shorter image dimension. Crops that are slightly larger include nearby
-    // artwork and may prevent jsQR from locating the code; try the fitted crop.
-    const fittedSide = Math.min(bitmap.width, bitmap.height) * 0.82
-    const fittedX = (bitmap.width - fittedSide) / 2
-    const fittedCenterY = bitmap.height * 0.52
-    const fittedY = Math.max(0, Math.min(bitmap.height - fittedSide, fittedCenterY - fittedSide / 2))
-    const fittedResult = tryDecode(fittedX, fittedY, fittedSide, fittedSide)
-    if (fittedResult.status === 'found' || fittedResult.status === 'ambiguous') return fittedResult
-    qrWithoutNoteFound ||= fittedResult.status === 'missing'
-
-    // A phone screenshot of a VietQR poster can include browser/banking chrome
-    // above and below the card. The square QR in the supplied poster sits near
-    // 43% of the portrait height and is about 63% of the image width. Try that
-    // measured poster crop (mirrored on landscape captures) before the broader
-    // centered fallback scans; only the QR payload is decoded.
-    const posterSide = Math.min(bitmap.width, bitmap.height) * 0.63
-    const isPortrait = bitmap.height > bitmap.width
-    const posterCenterX = isPortrait ? 0.5 : 0.427
-    const posterCenterY = isPortrait ? 0.427 : 0.5
-    const posterX = Math.max(0, Math.min(bitmap.width - posterSide, bitmap.width * posterCenterX - posterSide / 2))
-    const posterY = Math.max(0, Math.min(bitmap.height - posterSide, bitmap.height * posterCenterY - posterSide / 2))
-    const posterResult = tryDecode(posterX, posterY, posterSide, posterSide)
-    if (posterResult.status === 'found' || posterResult.status === 'ambiguous') return posterResult
-    qrWithoutNoteFound ||= posterResult.status === 'missing'
-
-    for (const ratio of [0.9, 0.8, 0.75, 0.7, 0.65]) {
-      const side = Math.min(bitmap.width, bitmap.height) * ratio
-      const x = (bitmap.width - side) / 2
-      for (const verticalCenterRatio of [0.5, 0.54]) {
-        const y = Math.max(0, Math.min(bitmap.height - side, bitmap.height * verticalCenterRatio - side / 2))
-        const cropResult = tryDecode(x, y, side, side)
-        if (cropResult.status === 'found' || cropResult.status === 'ambiguous') return cropResult
-        qrWithoutNoteFound ||= cropResult.status === 'missing'
+    // Styled VietQR posters contain branding and printed copy around the code.
+    // Scan only square image regions that can contain the QR, never OCR or use
+    // surrounding text, recipient details, or other QR fields.
+    const shortSide = Math.min(bitmap.width, bitmap.height)
+    const portrait = bitmap.height > bitmap.width
+    const candidateRegions: Array<{ x: number; y: number; side: number }> = []
+    const seenRegions = new Set<string>()
+    const addSquareRegion = (side: number, centerX: number, centerY: number) => {
+      const x = Math.max(0, Math.min(bitmap!.width - side, centerX * bitmap!.width - side / 2))
+      const y = Math.max(0, Math.min(bitmap!.height - side, centerY * bitmap!.height - side / 2))
+      const region = { x: Math.round(x), y: Math.round(y), side: Math.round(side) }
+      const key = `${region.x}:${region.y}:${region.side}`
+      if (!seenRegions.has(key)) {
+        seenRegions.add(key)
+        candidateRegions.push(region)
       }
     }
 
-    return qrWithoutNoteFound
+    candidateRegions.push({ x: 0, y: 0, side: 0 })
+    for (const ratio of [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46]) {
+      const side = shortSide * ratio
+      addSquareRegion(side, 0.5, 0.52)
+      if (ratio === 0.82 || ratio === 0.70 || ratio === 0.58) {
+        if (portrait) {
+          addSquareRegion(side, 0.5, 0.36)
+          addSquareRegion(side, 0.5, 0.66)
+        } else {
+          addSquareRegion(side, 0.36, 0.5)
+          addSquareRegion(side, 0.66, 0.5)
+        }
+      }
+    }
+
+    let qrWithoutReadableNoteFound = false
+    let qrWithUnreadableNoteFound = false
+    const decodedNotes = new Set<string>()
+    for (const region of candidateRegions) {
+      const result = region.side === 0
+        ? tryDecode(0, 0, bitmap.width, bitmap.height)
+        : tryDecode(region.x, region.y, region.side, region.side)
+      if (!result) continue
+      if (result.status === 'found') decodedNotes.add(result.note)
+      else if (result.status === 'ambiguous') return result
+      else if (result.status === 'missing') qrWithoutReadableNoteFound = true
+      else if (result.status === 'unreadable') qrWithUnreadableNoteFound = true
+    }
+
+    if (decodedNotes.size > 1) return { status: 'ambiguous', note: '' }
+    if (decodedNotes.size === 1) return { status: 'found', note: [...decodedNotes][0] }
+    if (qrWithUnreadableNoteFound) return { status: 'unreadable', note: '' }
+    return qrWithoutReadableNoteFound
       ? { status: 'missing', note: '' }
       : { status: 'unreadable', note: '' }
   } catch {

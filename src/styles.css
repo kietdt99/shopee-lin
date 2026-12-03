@@ -192,10 +192,10 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .installment-payment-settings .section-heading { margin-bottom: 18px; }
 .installment-page-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .installment-transfer-details { display: grid; gap: 10px; width: 100%; max-width: 420px; margin: 4px auto; padding: 14px 16px; border: 1px solid #f3d4c9; border-radius: 12px; background: #fff8f5; }
-.installment-qr-settings { display: grid; gap: 12px; padding-top: 4px; }
-.installment-qr-preview-wrap { display: grid; justify-items: start; gap: 8px; }
-.installment-qr-preview-wrap .payment-settings-preview { margin: 0; max-width: min(100%, 240px); max-height: 240px; }
-.installment-qr-settings .installment-transfer-details { max-width: 100%; margin: 0; padding: 10px 12px; }
+.installment-qr-settings { display: grid; gap: 14px; padding-top: 0; }
+.installment-qr-preview-wrap { display: grid; justify-items: start; gap: 12px; padding: 14px; border: 1px solid #e7e5e4; border-radius: 14px; background: #fff; }
+.installment-qr-preview-wrap .payment-settings-preview { margin: 0; max-width: min(100%, 280px); max-height: 300px; }
+.installment-qr-settings .installment-transfer-details { max-width: min(100%, 420px); margin: 0; padding: 11px 13px; }
 .installment-qr-settings .hint { margin: 0; }
 .installment-payment-settings .section-heading { align-items: flex-start; }
 .installment-qr-help { position: relative; flex: none; }
@@ -203,11 +203,16 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .installment-qr-help__trigger:hover, .installment-qr-help__trigger:focus-visible { border-color: var(--shopee-orange); background: #fff2ed; outline: 2px solid transparent; box-shadow: 0 0 0 2px rgba(238, 77, 45, .2); }
 .installment-qr-help__content { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; width: min(320px, calc(100vw - 48px)); padding: 13px 14px; border: 1px solid #e7e5e4; border-radius: 12px; color: #4b4541; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); font-size: .88rem; font-weight: 450; line-height: 1.5; text-wrap: pretty; }
 .installment-qr-help__content[data-placement='above'] { top: auto; bottom: calc(100% + 8px); }
+.installment-qr-status-row { display: flex; align-items: center; min-height: 28px; }
+.installment-qr-status { display: inline-flex; min-height: 28px; align-items: center; padding: 4px 10px; border: 1px solid #dedad7; border-radius: 999px; color: #625c58; background: #fff; font-size: .8rem; font-weight: 700; }
+.installment-qr-status--active { border-color: #c9e3d6; color: #246342; background: #f0faf4; }
+.installment-qr-status--pending { border-color: #f2c5b6; color: #8b351b; background: #fff1eb; }
+.installment-qr-pending-note { margin: 0; color: #85330e; font-size: .88rem; line-height: 1.4; }
 .installment-qr-admin-list { display: grid; gap: 14px; }
-.installment-qr-admin-card { display: grid; min-width: 0; gap: 14px; padding: 16px; border: 1px solid #eeecea; border-radius: 14px; background: #faf9f8; }
-.installment-qr-admin-heading { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 12px; }
+.installment-qr-admin-card { display: grid; min-width: 0; gap: 16px; padding: 18px; border: 1px solid #e7e5e4; border-radius: 16px; background: #faf9f8; }
+.installment-qr-admin-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
 .installment-qr-admin-heading strong { overflow-wrap: anywhere; }
-.installment-qr-admin-heading span { flex: none; color: #716b67; font-size: .86rem; text-align: right; }
+.installment-qr-admin-heading span { flex: none; color: #625c58; font-size: .86rem; text-align: right; }
 .installment-qr-admin-card .installment-qr-settings { padding-top: 0; }
 .installment-transfer-details > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .installment-transfer-details span { color: #716b67; font-size: .9rem; }
