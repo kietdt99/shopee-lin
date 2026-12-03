@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, CircleX, CreditCard, Download, Eye, EyeOff, LogOut, Package, Plus, QrCode, ReceiptText, RotateCcw, Search, Pencil, Trash2, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, CircleX, CreditCard, Download, Eye, EyeOff, Info, LogOut, Package, Plus, QrCode, ReceiptText, RotateCcw, Search, Pencil, Trash2, Users, X } from 'lucide-react'
 import { formatDate, formatVnd } from './lib/format'
 import { billingCycleLabel, billingCycleRange } from './lib/billingCycle'
 import { summarizeOrderPaymentsByCycle, type OrderPaymentAllocation } from './lib/orderCycleSummary'
@@ -560,6 +560,8 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
   const [previewUrl, setPreviewUrl] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [installmentToast, setInstallmentToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  const [qrInfoOpen, setQrInfoOpen] = useState(false)
 
   useEffect(() => {
     if (!imageFile) {
@@ -671,13 +673,13 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
       </form>
     </section>
     <section className="section-card installment-payment-settings">
-      <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div></div>
-      <p className="hint installment-settings-intro">Mỗi ảnh QR được gắn với một khoản trả góp. Ảnh hiển thị nguyên bản; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị riêng, không hiển thị hoặc xác minh ngân hàng, người nhận hay đích nhận tiền và không xác nhận thanh toán.</p>
+      <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div><div className={`installment-qr-info ${qrInfoOpen ? 'is-open' : ''}`} onMouseEnter={() => setQrInfoOpen(true)} onMouseLeave={() => setQrInfoOpen(false)} onFocus={() => setQrInfoOpen(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setQrInfoOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape') { setQrInfoOpen(false); (event.target as HTMLElement).blur() } }}><button className="installment-qr-info-trigger" type="button" aria-label="Thông tin về QR trả góp" aria-describedby="installment-qr-info-tooltip" aria-expanded={qrInfoOpen} onClick={() => setQrInfoOpen((open) => !open)}><Info size={18} /></button><span className="installment-qr-info-tooltip" id="installment-qr-info-tooltip" role="tooltip">Mỗi QR gắn với một khoản. Ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị; không xác minh nơi nhận tiền.</span></div></div>
       {plans.length === 0 ? <p className="empty-state">Tạo khoản trả góp trước khi thiết lập QR.</p> : <div className="installment-qr-admin-list">{plans.map((plan) => <article className="installment-qr-admin-card" key={plan.id}>
         <div className="installment-qr-admin-heading"><strong>{plan.name}</strong><span>Còn lại {formatVnd(Math.max(0, plan.total_amount - plan.total_paid))}</span></div>
-        <InstallmentQrSettings plan={plan} qrState={installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }} transferNote={installmentQrNotes[plan.id]} onRefreshImage={() => onRefreshPlanQr(plan.id)} onSaved={onSaved} />
+        <InstallmentQrSettings plan={plan} qrState={installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }} transferNote={installmentQrNotes[plan.id]} onRefreshImage={() => onRefreshPlanQr(plan.id)} onSaved={onSaved} onToast={(message, tone = 'error') => setInstallmentToast({ message, tone })} />
       </article>)}</div>}
     </section>
+    {installmentToast && <AppToast message={installmentToast.message} tone={installmentToast.tone} onClose={() => setInstallmentToast(null)} />}
   </section>
 }
 
@@ -1399,10 +1401,9 @@ function InstallmentsPanel({ plans, installmentQrStates, installmentQrNotes, isA
   </section>
 }
 
-function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, onSaved }: { plan: InstallmentPlanWithQr; qrState: InstallmentQrLoadState; transferNote?: InstallmentQrNoteState; onRefreshImage: () => Promise<string>; onSaved: () => Promise<void> }) {
+function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, onSaved, onToast }: { plan: InstallmentPlanWithQr; qrState: InstallmentQrLoadState; transferNote?: InstallmentQrNoteState; onRefreshImage: () => Promise<string>; onSaved: () => Promise<void>; onToast: (message: string, tone?: 'success' | 'error') => void }) {
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [uploadedPath, setUploadedPath] = useState('')
-  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [previewUrl, setPreviewUrl] = useState('')
   const [selectedQrNote, setSelectedQrNote] = useState<QrTransferNoteResult | null>(null)
@@ -1418,17 +1419,16 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
   }, [imageFile])
 
   const selectImage = async (file: File | undefined) => {
-    setError('')
     setUploadedPath('')
     setSelectedQrNote(null)
     if (!file) return setImageFile(null)
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setImageFile(null)
-      return setError('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.')
+      return onToast('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.')
     }
     if (file.size > 2 * 1024 * 1024) {
       setImageFile(null)
-      return setError('Ảnh QR không được vượt quá 2 MB.')
+      return onToast('Ảnh QR không được vượt quá 2 MB.')
     }
     try {
       const image = await createImageBitmap(file)
@@ -1436,17 +1436,17 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
       image.close()
       if (!readable) {
         setImageFile(null)
-        return setError('Ảnh quá nhỏ để hiển thị rõ. Hãy chọn ảnh có chiều rộng và cao tối thiểu 128 px.')
+        return onToast('Ảnh quá nhỏ để hiển thị rõ. Hãy chọn ảnh có chiều rộng và cao tối thiểu 128 px.')
       }
     } catch {
       setImageFile(null)
-      return setError('Không đọc được ảnh này. Hãy chọn một tệp ảnh hợp lệ.')
+      return onToast('Không đọc được ảnh này. Hãy chọn một tệp ảnh hợp lệ.')
     }
     const decodedNote = await decodeQrTransferNote(file)
     if (decodedNote.status !== 'found') {
       setImageFile(null)
-      setSelectedQrNote(decodedNote)
-      return setError(decodedNote.status === 'missing'
+      setSelectedQrNote(null)
+      return onToast(decodedNote.status === 'missing'
         ? 'QR không có nội dung chuyển khoản có thể đọc được. Ảnh QR hiện tại vẫn được giữ nguyên.'
         : decodedNote.status === 'ambiguous'
           ? 'QR có nhiều nội dung chuyển khoản khác nhau. Hãy chọn ảnh QR khác. Ảnh QR hiện tại vẫn được giữ nguyên.'
@@ -1458,20 +1458,16 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
 
   const saveQr = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!supabase) return setError('Supabase chưa được cấu hình.')
-    if (imageFile && selectedQrNote?.status !== 'found') return setError('Chỉ lưu được QR khi đọc được nội dung chuyển khoản. QR đang dùng vẫn được giữ nguyên.')
-    if (!imageFile && !uploadedPath) return setError('Chọn ảnh QR cho khoản trả góp này.')
+    if (!supabase) return onToast('Supabase chưa được cấu hình.')
+    if (imageFile && selectedQrNote?.status !== 'found') return onToast('Chỉ lưu được QR khi đọc được nội dung chuyển khoản. QR đang dùng vẫn được giữ nguyên.')
+    if (!imageFile && !uploadedPath) return onToast('Chọn ảnh QR cho khoản trả góp này.')
     setSaving(true)
-    setError('')
     let imagePath = uploadedPath
-
+    try {
     if (!imagePath && imageFile) {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
       const userId = sessionData.session?.user.id
-      if (sessionError || !userId) {
-        setSaving(false)
-        return setError('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.')
-      }
+      if (sessionError || !userId) return onToast('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.')
       const extensionByType: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
       imagePath = `${userId}/${crypto.randomUUID()}.${extensionByType[imageFile.type]}`
       const { error: uploadError } = await supabase.storage.from('payment-qr').upload(imagePath, imageFile, {
@@ -1479,10 +1475,7 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
         contentType: imageFile.type,
         upsert: false,
       })
-      if (uploadError) {
-        setSaving(false)
-        return setError('Không tải được ảnh QR. Hãy kiểm tra quyền truy cập và thử lại.')
-      }
+      if (uploadError) return onToast('Không tải được ảnh QR. Hãy kiểm tra quyền truy cập và thử lại.')
       setUploadedPath(imagePath)
     }
 
@@ -1490,26 +1483,37 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
       p_plan_id: plan.id,
       p_qr_image_path: imagePath,
     })
-    if (saveError) {
-      setSaving(false)
-      return setError('Không lưu được QR cho khoản này. Hãy thử lại.')
-    }
+    if (saveError) return onToast('Không lưu được QR cho khoản này. Hãy thử lại.')
     await onSaved()
     setImageFile(null)
     setUploadedPath('')
-    setSaving(false)
+    setSelectedQrNote(null)
+    onToast(`Đã cập nhật QR cho ${plan.name}.`, 'success')
+    } catch {
+      onToast('Không lưu được QR cho khoản này. Hãy thử lại.')
+    } finally {
+      setSaving(false)
+    }
   }
 
+  const currentQrExists = Boolean(plan.payment_qr_image_path)
+  const statusLabel = imageFile && selectedQrNote?.status === 'found'
+    ? 'QR mới · chưa lưu'
+    : qrState.status === 'loading' && currentQrExists
+      ? 'Đang tải QR'
+      : currentQrExists
+        ? transferNote?.status === 'found' ? 'Đang sử dụng · đã đọc nội dung' : 'Đang sử dụng · chưa đọc được nội dung'
+        : 'Chưa thiết lập'
+
   return <form className="installment-qr-settings" onSubmit={saveQr}>
+    <div className="installment-qr-status-row"><span className={`installment-qr-status ${imageFile ? 'installment-qr-status--pending' : currentQrExists ? 'installment-qr-status--active' : ''}`} role="status">{statusLabel}</span></div>
     <div className="installment-qr-preview-wrap">
       {(previewUrl || qrState.url) ? <img className="payment-settings-preview" src={previewUrl || qrState.url} alt={`Xem trước QR ${plan.name}`} /> : plan.payment_qr_image_path ? <div><p className="hint" role="status">QR đã được cấu hình nhưng chưa tải được ảnh xem trước.</p><button className="secondary-button" type="button" disabled={qrState.status === 'loading'} onClick={() => void onRefreshImage()}>{qrState.status === 'loading' ? 'Đang tải…' : 'Thử tải lại ảnh'}</button></div> : <p className="hint">Chưa có QR cho khoản này.</p>}
       {selectedQrNote?.status === 'found' ? <p className="installment-qr-transfer-note" role="note"><span>Nội dung chuyển khoản (đọc từ QR)</span><strong>{selectedQrNote.note}</strong></p> : !selectedQrNote && plan.payment_qr_image_path ? <p className="installment-qr-transfer-note" role="note"><span>Nội dung chuyển khoản</span><strong>{qrTransferNoteLabel(transferNote)}</strong></p> : null}
-      {previewUrl && <p className="hint">Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.</p>}
+      {previewUrl && <p className="installment-qr-pending-note">Ảnh xem trước chưa được áp dụng. QR đang dùng chỉ đổi sau khi lưu thành công.</p>}
       <div className="installment-transfer-details" aria-label="Số tiền được cài sẵn trong QR, chỉ xem"><div><span>Số tiền theo QR</span><strong>{formatVnd(installmentTransferAmount)}</strong></div></div>
     </div>
     <label className="payment-image-label">Ảnh QR cho {plan.name}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
-    <p className="hint">Ảnh QR được giữ nguyên. Ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị; không trích xuất hoặc xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</p>
-    {error && <p className="form-message" role="alert">{error}</p>}
     <button className="secondary-button" type="submit" disabled={saving || !imageFile || selectedQrNote?.status !== 'found'}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
   </form>
 }
