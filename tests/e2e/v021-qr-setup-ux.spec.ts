@@ -181,6 +181,46 @@ test('Admin QR settings show one accessible tooltip with unique copy across plan
   }
 })
 
+test('Admin QR info tooltip opens on the first touch tap on mobile', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.includes('mobile'), 'Touch activation is covered by mobile browser projects.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await openAdminQrSettings(page)
+
+  const info = page.getByRole('button', { name: 'Thông tin về QR trả góp' })
+  const tooltip = page.getByRole('tooltip')
+  await expect(info).toHaveAttribute('aria-expanded', 'false')
+  await expect(tooltip).toHaveCSS('opacity', '0')
+
+  await info.tap()
+
+  await expect(info).toHaveAttribute('aria-expanded', 'true')
+  await expect(tooltip).toHaveCSS('opacity', '1')
+  await expect(tooltip).toContainText('Mỗi QR gắn với một khoản trả góp')
+})
+
+test('Admin QR info tooltip is exposed by keyboard focus and returns after tabbing back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await openAdminQrSettings(page)
+
+  const info = page.getByRole('button', { name: 'Thông tin về QR trả góp' })
+  const tooltip = page.getByRole('tooltip')
+  await info.focus()
+  await expect(info).toBeFocused()
+  await expect(info).toHaveAttribute('aria-expanded', 'true')
+  await expect(tooltip).toHaveCSS('opacity', '1')
+  await expect(info).toHaveAttribute('aria-describedby', 'installment-qr-info-tooltip')
+  await expect(tooltip).toContainText('Mỗi QR gắn với một khoản trả góp')
+
+  await page.keyboard.press('Tab')
+  await expect(info).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Shift+Tab')
+  await expect(info).toBeFocused()
+  await expect(info).toHaveAttribute('aria-expanded', 'true')
+  await expect(tooltip).toHaveCSS('opacity', '1')
+})
+
 test('Admin API save failure is announced and does not replace the active QR or extracted note', async ({ page }) => {
   await page.goto('/')
   const mock = await openAdminQrSettings(page, { failRpc: ['update_installment_plan_qr'] })
