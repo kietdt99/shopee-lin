@@ -53,12 +53,36 @@ export function parseQrTransferNote(payload: string): QrTransferNoteResult {
 export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteResult> {
   let bitmap: ImageBitmap | null = null
   try {
-    const { default: jsQR } = await import('jsqr')
     bitmap = await createImageBitmap(image)
     const pixelCount = bitmap.width * bitmap.height
     if (bitmap.width < 128 || bitmap.height < 128 || bitmap.width > 4096 || bitmap.height > 4096 || pixelCount > 16_000_000) {
       return { status: 'unreadable', note: '' }
     }
+
+    if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+      let worker: Worker | null = null
+      try {
+        const activeWorker = new Worker(new URL('./qrTransferNote.worker.ts', import.meta.url), { type: 'module' })
+        worker = activeWorker
+        const result = await new Promise<QrTransferNoteResult>((resolve, reject) => {
+          activeWorker.onmessage = (event: MessageEvent<QrTransferNoteResult>) => resolve(event.data)
+          activeWorker.onerror = (event) => reject(event.error ?? new Error(event.message))
+          activeWorker.onmessageerror = () => reject(new Error('QR decoder worker returned an unreadable result'))
+          activeWorker.postMessage(bitmap, [bitmap!])
+          bitmap = null
+        })
+        return result
+      } catch {
+        // Some browsers can construct module workers but fail to load them.
+        // Fall back to the yielding canvas path below so a decode failure does
+        // not prevent Admin from saving a QR image with an unreadable note.
+        if (!bitmap) bitmap = await createImageBitmap(image)
+      } finally {
+        worker?.terminate()
+      }
+    }
+
+    const { default: jsQR } = await import('jsqr')
 
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { willReadFrequently: true })
@@ -80,36 +104,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     // Styled VietQR posters contain branding and printed copy around the code.
     // Scan only square image regions that can contain the QR, never OCR or use
     // surrounding text, recipient details, or other QR fields.
-    const shortSide = Math.min(bitmap.width, bitmap.height)
-    const portrait = bitmap.height > bitmap.width
-    const candidateRegions: Array<{ x: number; y: number; side: number }> = []
-    const seenRegions = new Set<string>()
-    const addSquareRegion = (side: number, centerX: number, centerY: number) => {
-      const x = Math.max(0, Math.min(bitmap!.width - side, centerX * bitmap!.width - side / 2))
-      const y = Math.max(0, Math.min(bitmap!.height - side, centerY * bitmap!.height - side / 2))
-      const region = { x: Math.round(x), y: Math.round(y), side: Math.round(side) }
-      const key = `${region.x}:${region.y}:${region.side}`
-      if (!seenRegions.has(key)) {
-        seenRegions.add(key)
-        candidateRegions.push(region)
-      }
-    }
-
-    candidateRegions.push({ x: 0, y: 0, side: 0 })
-    const cropRatios = [1, 0.94, 0.88, 0.82, 0.76, 0.72, 0.70, 0.64, 0.63, 0.58, 0.52, 0.46]
-    for (const ratio of cropRatios) {
-      const side = shortSide * ratio
-      addSquareRegion(side, 0.5, 0.52)
-      if (ratio === 0.82 || ratio === 0.70 || ratio === 0.63 || ratio === 0.58) {
-        if (portrait) {
-          // Phone screenshots can include browser chrome and page margins, so
-          // the QR may sit at several points along the tall image axis.
-          for (const centerY of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, 0.5, centerY)
-        } else {
-          for (const centerX of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, centerX, 0.5)
-        }
-      }
-    }
+    const candidateRegions = getQrCandidateRegions(bitmap.width, bitmap.height)
 
     let qrWithoutReadableNoteFound = false
     let qrWithUnreadableNoteFound = false
@@ -139,4 +134,41 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
   } finally {
     bitmap?.close()
   }
+}
+
+export type QrCandidateRegion = { x: number; y: number; side: number }
+
+/** Return the same bounded square regions to both the main-thread fallback and worker. */
+export function getQrCandidateRegions(width: number, height: number): QrCandidateRegion[] {
+  const shortSide = Math.min(width, height)
+  const portrait = height > width
+  const candidateRegions: QrCandidateRegion[] = []
+  const seenRegions = new Set<string>()
+  const addSquareRegion = (side: number, centerX: number, centerY: number) => {
+    const x = Math.max(0, Math.min(width - side, centerX * width - side / 2))
+    const y = Math.max(0, Math.min(height - side, centerY * height - side / 2))
+    const region = { x: Math.round(x), y: Math.round(y), side: Math.round(side) }
+    const key = `${region.x}:${region.y}:${region.side}`
+    if (!seenRegions.has(key)) {
+      seenRegions.add(key)
+      candidateRegions.push(region)
+    }
+  }
+
+  candidateRegions.push({ x: 0, y: 0, side: 0 })
+  const cropRatios = [1, 0.94, 0.88, 0.82, 0.76, 0.72, 0.70, 0.64, 0.63, 0.58, 0.52, 0.46]
+  for (const ratio of cropRatios) {
+    const side = shortSide * ratio
+    addSquareRegion(side, 0.5, 0.52)
+    if (ratio === 0.82 || ratio === 0.70 || ratio === 0.63 || ratio === 0.58) {
+      if (portrait) {
+        // Phone screenshots can include browser chrome and page margins, so
+        // the QR may sit at several points along the tall image axis.
+        for (const centerY of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, 0.5, centerY)
+      } else {
+        for (const centerX of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, centerX, 0.5)
+      }
+    }
+  }
+  return candidateRegions
 }
