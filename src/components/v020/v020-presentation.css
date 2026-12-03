@@ -41,6 +41,8 @@
 .v020-debt-card__progress-copy strong { color: #302b28; font-variant-numeric: tabular-nums; }
 .v020-debt-card__progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #f1d8cf; }
 .v020-debt-card__progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ee4d2d, #f5825d); transition: width 220ms ease-out; }
+.v020-debt-card--installment .v020-debt-card__progress-track { background: #f4e9e4; }
+.v020-debt-card--installment .v020-debt-card__progress-track span { background: #b83218; }
 .v020-debt-card--featured .v020-debt-card__progress-copy { color: rgba(255,255,255,.85); }
 .v020-debt-card--featured .v020-debt-card__progress-copy strong { color: #fff; }
 .v020-debt-card--featured .v020-debt-card__progress-track { background: rgba(255,255,255,.2); }
