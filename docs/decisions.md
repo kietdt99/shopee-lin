@@ -20,6 +20,10 @@ Each application feature uses a `feature/...` branch; test-only infrastructure a
 
 Protect `main` with pull requests, the passing `build-and-e2e` check, up-to-date branches, and resolved review conversations; block force-pushes and deletion. Do not require an approval because this repository has one maintainer. Protect release branches from direct pushes, force-pushes, and deletion. Limit the GitHub Pages environment to `release/*` branches.
 
+## 2026-12-03 — Production hotfixes
+
+Use the expedited, production-safe procedure in [Production Hotfix Process](production-hotfix-process.md) for verified P0/P1 production defects. A hotfix starts from the deployed production tag, gets its own `hotfix/*` branch, and ships from a new immutable patch `release/*` branch cut from the same green commit. Never patch or force-push an existing release branch. Preserve the normal authorization, security, data-safety, production-smoke, and rollback requirements; urgent scope does not itself grant production deployment approval.
+
 ## 2026-11-21 — Browser testing
 
 Use Playwright for deterministic browser E2E tests only on Chrome and Edge. Run desktop, mobile viewport emulation, and QR fallback projects in both supported browsers. Mock Supabase Auth and REST at the browser boundary; do not add app-level auth bypasses or use production credentials in mocked tests. Use a separate local authenticated API/RLS probe and keep hosted RLS, email-link expiry, and deployed Auth configuration as explicit release checks.
