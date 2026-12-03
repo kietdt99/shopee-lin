@@ -85,8 +85,8 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .viewer-detail-navigation > summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 13px; border: 1px solid #e7e5e4; border-radius: 12px; background: #fff; color: #665f5b; font-size: .92rem; font-weight: 700; cursor: pointer; list-style: none; }
 .viewer-detail-navigation > summary svg { flex: none; transition: transform 140ms ease; }
 .viewer-detail-navigation[open] > summary svg { transform: rotate(180deg); }
-.viewer-detail-links { display: grid; gap: 7px; padding: 8px 0 0 10px; }
-.viewer-detail-links .tab { min-height: 42px; }
+.viewer-detail-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 0 0; }
+.viewer-detail-links .tab { min-height: 44px; justify-content: center; gap: 5px; padding: 8px 6px; font-size: .82rem; }
 .tab.active { color: var(--shopee-orange-action-hover); border-color: #ffc5b5; background: var(--shopee-orange-soft); box-shadow: inset 3px 0 0 var(--shopee-orange); }
 .tab:hover:not(:disabled) { box-shadow: 0 2px 8px rgba(38, 38, 38, .08); }
 .tab.active:hover:not(:disabled) { box-shadow: inset 3px 0 0 var(--shopee-orange), 0 2px 8px rgba(38, 38, 38, .08); }
