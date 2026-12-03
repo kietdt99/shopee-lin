@@ -197,7 +197,11 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .installment-qr-preview-wrap .payment-settings-preview { margin: 0; max-width: min(100%, 240px); max-height: 240px; }
 .installment-qr-settings .installment-transfer-details { max-width: 100%; margin: 0; padding: 10px 12px; }
 .installment-qr-settings .hint { margin: 0; }
-.installment-settings-intro { margin: 0 0 14px; }
+.installment-payment-settings .section-heading { align-items: flex-start; }
+.installment-qr-help { position: relative; flex: none; }
+.installment-qr-help__trigger { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #e7e5e4; border-radius: 50%; color: #8b301e; background: #fff8f5; }
+.installment-qr-help__trigger:hover, .installment-qr-help__trigger:focus-visible { border-color: var(--shopee-orange); background: #fff2ed; outline: 2px solid transparent; box-shadow: 0 0 0 2px rgba(238, 77, 45, .2); }
+.installment-qr-help__content { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; width: min(320px, calc(100vw - 48px)); padding: 13px 14px; border: 1px solid #e7e5e4; border-radius: 12px; color: #4b4541; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); font-size: .88rem; font-weight: 450; line-height: 1.5; text-wrap: pretty; }
 .installment-qr-admin-list { display: grid; gap: 14px; }
 .installment-qr-admin-card { display: grid; min-width: 0; gap: 14px; padding: 16px; border: 1px solid #eeecea; border-radius: 14px; background: #faf9f8; }
 .installment-qr-admin-heading { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 12px; }

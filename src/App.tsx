@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, CircleX, CreditCard, Download, Eye, EyeOff, LogOut, Package, Plus, QrCode, ReceiptText, RotateCcw, Search, Pencil, Trash2, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, CircleX, CreditCard, Download, Eye, EyeOff, Info, LogOut, Package, Plus, QrCode, ReceiptText, RotateCcw, Search, Pencil, Trash2, Users, X } from 'lucide-react'
 import { formatDate, formatVnd } from './lib/format'
 import { billingCycleLabel, billingCycleRange } from './lib/billingCycle'
 import { summarizeOrderPaymentsByCycle, type OrderPaymentAllocation } from './lib/orderCycleSummary'
@@ -560,6 +560,16 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
   const [previewUrl, setPreviewUrl] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showInstallmentQrHelp, setShowInstallmentQrHelp] = useState(false)
+
+  useEffect(() => {
+    if (!showInstallmentQrHelp) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowInstallmentQrHelp(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [showInstallmentQrHelp])
 
   useEffect(() => {
     if (!imageFile) {
@@ -671,8 +681,10 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
       </form>
     </section>
     <section className="section-card installment-payment-settings">
-      <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div></div>
-      <p className="hint installment-settings-intro">Mỗi ảnh QR được gắn với một khoản trả góp. Ảnh hiển thị nguyên bản; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị riêng, không hiển thị hoặc xác minh ngân hàng, người nhận hay đích nhận tiền và không xác nhận thanh toán.</p>
+      <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div><div className="installment-qr-help">
+        <button className="installment-qr-help__trigger" type="button" aria-label="Giải thích về QR trả góp" aria-expanded={showInstallmentQrHelp} aria-controls="installment-qr-help-text" aria-describedby={showInstallmentQrHelp ? 'installment-qr-help-text' : undefined} onClick={() => setShowInstallmentQrHelp((visible) => !visible)}><Info size={18} aria-hidden="true" /></button>
+        {showInstallmentQrHelp && <div className="installment-qr-help__content" id="installment-qr-help-text" role="tooltip">Mỗi QR gắn riêng với một khoản trả góp. Ảnh được giữ nguyên; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị, không xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</div>}
+      </div></div>
       {plans.length === 0 ? <p className="empty-state">Tạo khoản trả góp trước khi thiết lập QR.</p> : <div className="installment-qr-admin-list">{plans.map((plan) => <article className="installment-qr-admin-card" key={plan.id}>
         <div className="installment-qr-admin-heading"><strong>{plan.name}</strong><span>Còn lại {formatVnd(Math.max(0, plan.total_amount - plan.total_paid))}</span></div>
         <InstallmentQrSettings plan={plan} qrState={installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }} transferNote={installmentQrNotes[plan.id]} onRefreshImage={() => onRefreshPlanQr(plan.id)} onSaved={onSaved} />
@@ -1508,9 +1520,8 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
       <div className="installment-transfer-details" aria-label="Số tiền được cài sẵn trong QR, chỉ xem"><div><span>Số tiền theo QR</span><strong>{formatVnd(installmentTransferAmount)}</strong></div></div>
     </div>
     <label className="payment-image-label">Ảnh QR cho {plan.name}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
-    <p className="hint">Ảnh QR được giữ nguyên. Ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị; không trích xuất hoặc xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</p>
-    {error && <p className="form-message" role="alert">{error}</p>}
     <button className="secondary-button" type="submit" disabled={saving || !imageFile || selectedQrNote?.status !== 'found'}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
+    {error && <NoticeDialog title="Không thể thiết lập QR" message={error} onClose={() => setError('')} />}
   </form>
 }
 
@@ -1715,8 +1726,8 @@ function PaymentCard({ imageUrl, note, transferAmount, transferContent, title = 
   </Dialog>
 }
 
-function NoticeDialog({ message, onClose }: { message: string; onClose: () => void }) {
-  return <Dialog title="Thông Báo" onClose={onClose}><div className="form-stack"><p role="alert">{message}</p><button className="primary-button" type="button" onClick={onClose}>Đóng</button></div></Dialog>
+function NoticeDialog({ message, onClose, title = 'Thông Báo' }: { message: string; onClose: () => void; title?: string }) {
+  return <Dialog title={title} onClose={onClose}><div className="form-stack"><p role="alert">{message}</p><button className="primary-button" type="button" onClick={onClose}>Đóng</button></div></Dialog>
 }
 
 function AppToast({ message, tone, onClose }: { message: string; tone: 'success' | 'error'; onClose: () => void }) {
