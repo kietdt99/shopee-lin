@@ -380,7 +380,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .viewer-tabs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; overflow: visible; padding: 0; }
   .viewer-tabs > .tab { width: 100%; min-height: 42px; }
   .viewer-detail-navigation { min-width: 0; }
-  .viewer-detail-links { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-left: 0; }
+  .viewer-detail-links { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 0; }
   .viewer-detail-links .tab { justify-content: center; gap: 5px; padding-inline: 6px; }
   .viewer-detail-links .tab span { font-size: .78rem; }
 }
@@ -405,7 +405,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .viewer-details-actions { grid-template-columns: minmax(0, 1fr); }
   .viewer-empty-installments { align-items: stretch; flex-direction: column; }
   .viewer-empty-installments .secondary-button { width: 100%; }
-  .viewer-detail-links { grid-template-columns: minmax(0, 1fr); }
+  .viewer-detail-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .viewer-detail-links .tab { justify-content: flex-start; padding-inline: 12px; }
   .viewer-detail-links .tab span { font-size: .82rem; }
   .installment-qr-settings .payment-image-label { overflow-wrap: anywhere; }
