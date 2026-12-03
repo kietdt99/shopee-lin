@@ -72,7 +72,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
       const cropX = Math.round(sourceX)
       const cropY = Math.round(sourceY)
       const longestSide = Math.max(sourceWidth, sourceHeight)
-      const scale = Math.max(1, Math.min(1.5, 1200 / longestSide))
+      const scale = Math.min(1.5, 1200 / longestSide)
       const cropWidth = Math.round(sourceWidth)
       const cropHeight = Math.round(sourceHeight)
       canvas.width = Math.round(cropWidth * scale)
@@ -120,7 +120,10 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     let qrWithoutReadableNoteFound = false
     let qrWithUnreadableNoteFound = false
     const decodedNotes = new Set<string>()
-    for (const region of candidateRegions) {
+    for (const [index, region] of candidateRegions.entries()) {
+      // Keep the exhaustive ambiguity check from monopolizing the main thread
+      // across many poster crops; allow input, paint, and navigation between tries.
+      if (index > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
       const result = region.side === 0
         ? tryDecode(0, 0, bitmap.width, bitmap.height)
         : tryDecode(region.x, region.y, region.side, region.side)
