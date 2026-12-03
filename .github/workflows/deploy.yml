@@ -1,9 +1,7 @@
 name: Deploy release
 
+# Run only after the release candidate has passed QA and the requested customer smoke check.
 on:
-  push:
-    branches:
-      - 'release/**'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +15,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: startsWith(github.ref, 'refs/heads/release/v')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
