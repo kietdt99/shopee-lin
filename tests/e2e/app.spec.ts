@@ -565,12 +565,19 @@ test('Viewer overview payment action aligns responsively without overflow or ove
       card: rect(card),
       description: rect(description),
       text: Array.from(card.querySelectorAll<HTMLElement>('.v020-debt-card__title, .v020-debt-card__amount, .v020-debt-card__support')).map(rect),
+      textFitsHorizontally: Array.from(card.querySelectorAll<HTMLElement>('.v020-debt-card__title, .v020-debt-card__amount, .v020-debt-card__support')).every((element) =>
+        element.scrollWidth <= element.clientWidth + 1),
       button: rect(button),
     }
   })
 
+  expect(layout.card.left).toBeGreaterThanOrEqual(0)
+  expect(layout.card.right).toBeLessThanOrEqual(layout.viewportWidth)
   expect(layout.button.left).toBeGreaterThanOrEqual(layout.card.left)
   expect(layout.button.right).toBeLessThanOrEqual(layout.card.right)
+  expect(layout.button.width).toBeGreaterThanOrEqual(44)
+  expect(layout.button.height).toBeGreaterThanOrEqual(44)
+  expect(layout.textFitsHorizontally).toBe(true)
   const overlapsText = layout.text.some((text) => layout.button.left < text.right
     && layout.button.right > text.left
     && layout.button.top < text.bottom
@@ -578,7 +585,10 @@ test('Viewer overview payment action aligns responsively without overflow or ove
   expect(overlapsText).toBe(false)
 
   if (layout.viewportWidth <= 600) {
-    expect(layout.button.top).toBeGreaterThanOrEqual(layout.description.bottom)
+    // The compact mobile card keeps the CTA in a right-side action column;
+    // the description stays in the left copy column beneath the heading/amount.
+    expect(layout.button.left).toBeGreaterThanOrEqual(layout.card.left + layout.card.width / 2)
+    expect(layout.description.right).toBeLessThanOrEqual(layout.button.left)
   } else {
     expect(layout.button.left).toBeGreaterThan(layout.card.left + layout.card.width / 2)
   }

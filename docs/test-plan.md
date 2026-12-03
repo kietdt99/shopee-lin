@@ -1,5 +1,9 @@
 # Manual test plan — release QA history
 
+### v0.2.1 compact Viewer navigation follow-up — 2026-12-03
+
+- Changed Viewer mobile navigation from an expanded, content-pushing detail list to a compact popover; selecting a detail route closes it. Profile name/role remains in the accessible name at 320px while visually hidden in the compact account control. Orders/Installments smoke, route redirects, focus/touch targets, and WCAG 2.1 A/AA scans passed on Chrome mobile emulation at 320px and 390px: `pnpm exec playwright test tests/e2e/v021-viewer-visual.spec.ts --project=chrome-mobile-390 --project=chrome-mobile-320 --workers=1` — **20/20 passed**. Artifacts: `D:\qa-artifacts\shopeelin-v021-viewer-compact-final`. This is browser-emulated synthetic data; it does not replace physical S23 Ultra review or production QR verification.
+
 This checklist is the release QA plan for v0.1.3. It describes expected behavior; an unchecked item is not evidence that the flow has been tested. Use test orders where possible and clean them up before release.
 
 ### v0.2.1 Viewer visual QA — 2026-12-03
@@ -240,6 +244,11 @@ These Playwright cases intercept Supabase Auth, PostgREST, RPC, and Storage. The
 - [ ] Missing QR image shows the fallback presentation rather than a broken image; it retains the full note and does not invent recipient details.
 - [ ] Default payment note displays exactly: **“Sau khi chuyển khoản xong, hãy thông báo cho bé Kịt để xác nhận thanh toán nhé 😘”**; an Admin-saved note is trimmed and shown to Viewer after reload.
 - [ ] No UI claims that transfers are automatically detected or verified; Admin still records payment after confirming money arrived.
+
+## v0.2.1 Viewer navigation update
+
+- [x] Remove the Viewer “Xem chi tiết” dropdown and expose Tổng Quan, Đơn Hàng, and Trả Góp as direct navigation actions. Remove the duplicate detail links from the overview context card.
+- [x] Verify direct navigation, keyboard focus, touch target sizing, Viewer refresh behavior, Admin navigation, and QR flows on Chrome desktop and emulated 390px/320px mobile viewports: 57/57 passed with `pnpm exec playwright test tests/e2e/v021-viewer-visual.spec.ts tests/e2e/v020-viewer-qr.spec.ts --project=chrome-desktop --project=chrome-mobile-390 --project=chrome-mobile-320 --workers=1` (2026-12-03). This is browser emulation, not physical-device QA.
 
 ## Release gate
 
