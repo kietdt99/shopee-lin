@@ -12,17 +12,44 @@
 }
 
 .v020-debt-card--featured {
-  border-color: #f5d3c9;
-  background: linear-gradient(135deg, #fff8f5, #fff 70%);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 196px;
+  border-color: #54251b;
+  color: #fff;
+  background: radial-gradient(circle at 94% 12%, rgba(238, 77, 45, .72), transparent 38%), linear-gradient(132deg, #351c18 0%, #54251b 58%, #6b2a1b 100%);
+  box-shadow: 0 16px 36px rgba(66, 31, 23, .2);
 }
 
+.v020-debt-card--featured::after { position: absolute; z-index: -1; right: -46px; bottom: -78px; width: 210px; height: 210px; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; box-shadow: 0 0 0 22px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025); content: ''; }
+.v020-debt-card--installment { min-height: 196px; border-color: #f0d6cd; border-top: 4px solid #ee4d2d; background: linear-gradient(145deg, #fff 0%, #fff8f4 100%); box-shadow: 0 12px 28px rgba(76, 44, 32, .09); }
 .v020-debt-card__content { display: grid; min-width: 0; gap: 8px; }
-.v020-debt-card__title { margin: 0; color: #625c58; font-size: .92rem; font-weight: 700; }
-.v020-debt-card__amount { margin: 0; color: #262626; font-size: clamp(1.6rem, 4vw, 2.25rem); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
-.v020-debt-card__support, .v020-debt-card__disabled-reason { margin: 0; color: #716b67; font-size: .84rem; line-height: 1.45; }
+.v020-debt-card__heading { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.v020-debt-card__icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 1px solid rgba(255,255,255,.24); border-radius: 12px; color: #fff; background: rgba(255,255,255,.12); }
+.v020-debt-card--installment .v020-debt-card__icon { border-color: #f4d1c5; color: #b83218; background: #fff0e9; }
+.v020-debt-card__title { min-width: 0; margin: 0; color: #625c58; font-size: .92rem; font-weight: 700; overflow-wrap: anywhere; }
+.v020-debt-card--featured .v020-debt-card__title { color: rgba(255,255,255,.88); }
+.v020-debt-card__amount { margin: 0; color: #262626; font-size: clamp(1.8rem, 4vw, 2.55rem); font-weight: 850; letter-spacing: -.035em; line-height: 1.08; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.v020-debt-card--featured .v020-debt-card__amount { color: #fff; font-size: clamp(2rem, 4.5vw, 2.8rem); }
+.v020-debt-card__support, .v020-debt-card__disabled-reason { margin: 0; color: #625c58; font-size: .84rem; line-height: 1.45; }
+.v020-debt-card--featured .v020-debt-card__support { color: rgba(255,255,255,.88); }
 .v020-debt-card__disabled-reason { color: #8a4b22; }
-.v020-debt-card__action { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 11px 16px; border: 0; border-radius: 12px; color: #fff; background: #d63e20; font: inherit; font-weight: 750; white-space: nowrap; cursor: pointer; }
+.v020-debt-card--featured .v020-debt-card__disabled-reason { color: #ffd5c8; }
+.v020-debt-card__progress { display: grid; gap: 7px; margin-top: 3px; }
+.v020-debt-card__progress-copy { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; color: #625c58; font-size: .78rem; line-height: 1.35; }
+.v020-debt-card__progress-copy strong { color: #302b28; font-variant-numeric: tabular-nums; }
+.v020-debt-card__progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: #f1d8cf; }
+.v020-debt-card__progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ee4d2d, #f5825d); transition: width 220ms ease-out; }
+.v020-debt-card--featured .v020-debt-card__progress-copy { color: rgba(255,255,255,.85); }
+.v020-debt-card--featured .v020-debt-card__progress-copy strong { color: #fff; }
+.v020-debt-card--featured .v020-debt-card__progress-track { background: rgba(255,255,255,.2); }
+.v020-debt-card--featured .v020-debt-card__progress-track span { background: #fff; }
+.v020-debt-card__action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; padding: 11px 18px; border: 0; border-radius: 14px; color: #fff; background: #d63e20; font: inherit; font-weight: 750; white-space: nowrap; cursor: pointer; transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease; }
+.v020-debt-card--featured .v020-debt-card__action { color: #7f2715; background: #fff; box-shadow: 0 6px 16px rgba(21, 9, 6, .2); }
+.v020-debt-card--featured .v020-debt-card__action:hover:not(:disabled) { background: #fff3ed; }
 .v020-debt-card__action:hover:not(:disabled) { background: #b83218; }
+.v020-debt-card__action:active:not(:disabled) { transform: translateY(1px); }
 .v020-debt-card__action:focus-visible, .v020-qr-dialog__close:focus-visible, .v020-qr-dialog__action:focus-visible { outline: 2px solid #ee4d2d; outline-offset: 3px; }
 .v020-debt-card__action:disabled, .v020-qr-dialog__action:disabled { cursor: not-allowed; opacity: .55; }
 
@@ -53,7 +80,11 @@
 .v020-qr-dialog__action-hint { max-width: 30ch; color: #716b67; font-size: .78rem; line-height: 1.35; }
 
 @media (max-width: 520px) {
-  .v020-debt-card { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .v020-debt-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .v020-debt-card--featured, .v020-debt-card--installment { min-height: 0; }
+  .v020-debt-card__content { gap: 7px; }
+  .v020-debt-card__icon { width: 34px; height: 34px; flex-basis: 34px; }
+  .v020-debt-card__progress-track { height: 7px; }
   .v020-debt-card__action { width: 100%; }
   .v020-qr-dialog { max-height: 92dvh; }
   .v020-qr-dialog__image { max-height: 52dvh; }
@@ -62,5 +93,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v020-debt-card__action, .v020-qr-dialog__close, .v020-qr-dialog__action { scroll-behavior: auto; transition: none; }
+  .v020-debt-card__action, .v020-debt-card__progress-track span, .v020-qr-dialog__close, .v020-qr-dialog__action { scroll-behavior: auto; transition: none; }
 }
