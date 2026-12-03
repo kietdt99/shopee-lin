@@ -138,6 +138,34 @@ test('Viewer Installments passes WCAG 2.1 A/AA scans and exposes no write contro
   expect(violations, 'WCAG violations on Viewer Installments').toEqual([])
 })
 
+test('Viewer Overview and Orders pass automated WCAG 2.1 A/AA scans', async ({ page }) => {
+  await page.goto('/')
+  await mockSupabase(page, 'viewer', {
+    installmentSummary: plans,
+    cycles: [cycle],
+    orders: [{ id: 'v021-axe-order', description: 'Synthetic contrast review order', placed_at: '2026-12-01', amount: 25_000, status: 'unpaid', billing_cycle_id: cycle.id }],
+  })
+  await signIn(page, 'viewer')
+
+  const findings: string[] = []
+  const scan = async (surface: string) => {
+    await expect.poll(
+      () => page.evaluate(() => document.getAnimations({ subtree: true }).filter(({ playState }) => playState === 'running').length),
+      { timeout: 1_000 },
+    ).toBe(0)
+    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    findings.push(...result.violations.map((item) => `${surface}: ${item.id} — ${item.help}: ${item.nodes.map((node) => `${node.target.join(' ')} (${node.failureSummary ?? 'no failure summary'})`).join('; ')}`))
+  }
+
+  await expect(page.getByRole('heading', { name: 'Dư nợ Shopee' })).toBeVisible()
+  await scan('Viewer Overview')
+  await page.getByText('Xem chi tiết').click()
+  await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
+  await scan('Viewer Orders')
+  expect(findings, 'WCAG 2.1 A/AA violations on refreshed Viewer surfaces').toEqual([])
+})
+
 test('Viewer Reports route redirects to Orders and the detail navigation omits Reports', async ({ page }) => {
   await mockSupabase(page, 'viewer', { installmentSummary: plans })
   await page.goto('/?tab=reports')
