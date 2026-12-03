@@ -102,16 +102,17 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     }
 
     candidateRegions.push({ x: 0, y: 0, side: 0 })
-    for (const ratio of [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.58, 0.52, 0.46]) {
+    const cropRatios = [1, 0.94, 0.88, 0.82, 0.76, 0.70, 0.64, 0.63, 0.58, 0.52, 0.46]
+    for (const ratio of cropRatios) {
       const side = shortSide * ratio
       addSquareRegion(side, 0.5, 0.52)
-      if (ratio === 0.82 || ratio === 0.70 || ratio === 0.58) {
+      if (ratio === 0.82 || ratio === 0.70 || ratio === 0.63 || ratio === 0.58) {
         if (portrait) {
-          addSquareRegion(side, 0.5, 0.36)
-          addSquareRegion(side, 0.5, 0.66)
+          // Phone screenshots can include browser chrome and page margins, so
+          // the QR may sit at several points along the tall image axis.
+          for (const centerY of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, 0.5, centerY)
         } else {
-          addSquareRegion(side, 0.36, 0.5)
-          addSquareRegion(side, 0.66, 0.5)
+          for (const centerX of [0.36, 0.427, 0.52, 0.66]) addSquareRegion(side, centerX, 0.5)
         }
       }
     }
