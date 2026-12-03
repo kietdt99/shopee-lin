@@ -749,7 +749,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
 
 function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile; onEdit: () => void; onSignOut: () => void }) {
   return <details className="viewer-account-control">
-    <summary aria-label={`Tài khoản của ${profile.full_name}, Viewer`}><img src={defaultAvatar} alt="" /><span><strong>{profile.full_name}</strong><small>Viewer</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <summary><img src={defaultAvatar} alt="" /><span><strong>{profile.full_name}</strong><small>Viewer</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
     <div className="viewer-account-actions">
       <button type="button" className="sidebar-action" onClick={onEdit}><Pencil size={15} aria-hidden="true" />Hồ Sơ</button>
       <button type="button" className="sidebar-action" onClick={onSignOut}><LogOut size={15} aria-hidden="true" />Đăng Xuất</button>
