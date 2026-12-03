@@ -49,6 +49,37 @@ type MockSeed = {
   signedQrImages?: Record<string, Uint8Array>
 }
 
+function uploadedFileBytes(request: import('@playwright/test').Request): Buffer | undefined {
+  const body = request.postDataBuffer()
+  if (!body?.byteLength) return undefined
+
+  const contentType = request.headers()['content-type'] ?? ''
+  const boundary = contentType.match(/multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;]+))/i)
+  if (!boundary) return body
+
+  const marker = Buffer.from(`--${(boundary[1] ?? boundary[2]).trim()}`)
+  let partStart = body.indexOf(marker)
+  while (partStart >= 0) {
+    let headerStart = partStart + marker.length
+    if (body.subarray(headerStart, headerStart + 2).equals(Buffer.from('--'))) return undefined
+    if (body.subarray(headerStart, headerStart + 2).equals(Buffer.from('\r\n'))) headerStart += 2
+
+    const headerEnd = body.indexOf(Buffer.from('\r\n\r\n'), headerStart)
+    if (headerEnd < 0) return undefined
+    const headers = body.subarray(headerStart, headerEnd).toString('latin1')
+    const nextPart = body.indexOf(marker, headerEnd + 4)
+    if (nextPart < 0) return undefined
+
+    if (/content-disposition:[^\r\n]*\bfilename="[^"]*"/i.test(headers)) {
+      let fileEnd = nextPart
+      if (body.subarray(fileEnd - 2, fileEnd).equals(Buffer.from('\r\n'))) fileEnd -= 2
+      return body.subarray(headerEnd + 4, fileEnd)
+    }
+    partStart = nextPart
+  }
+  return undefined
+}
+
 const userIds: Record<TestRole, string> = {
   admin: '00000000-0000-4000-8000-000000000001',
   viewer: '00000000-0000-4000-8000-000000000002',
@@ -278,7 +309,7 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
       if (method === 'POST' && parts[3] === 'payment-qr') {
         const objectPath = decodeURIComponent(parts.slice(4).join('/'))
         state.storageObjects.add(objectPath)
-        const uploadedImage = request.postDataBuffer()
+        const uploadedImage = uploadedFileBytes(request)
         if (uploadedImage?.byteLength) state.signedQrImages.set(objectPath, uploadedImage)
         await route.fulfill({ status: 200, json: { Key: `payment-qr/${objectPath}` } })
         return
