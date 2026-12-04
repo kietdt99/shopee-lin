@@ -2,6 +2,10 @@
 
 ## [0.2.1] — Unreleased
 
+### Fixed
+
+- Read the transfer note from full-frame VietQR card images when the QR fills most of the image; preserve the original uploaded image.
+
 ### Changed
 
 - Refresh the Viewer visual hierarchy across Overview, navigation, Orders, and Installments for clearer debt and payment scanning.
