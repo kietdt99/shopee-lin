@@ -277,7 +277,11 @@ test('Admin assigns a QR to the selected plan and failed save keeps the active Q
   await expect(selectedCard.locator('.installment-qr-transfer-note')).toContainText(replacementNote)
   await selectedCard.getByRole('button', { name: 'Lưu QR Cho Khoản Này' }).click()
 
-  await expect(selectedCard.getByRole('alert')).toHaveText('Không lưu được QR cho khoản này. Hãy thử lại.')
+  const saveErrorDialog = page.getByRole('dialog', { name: 'Không thể thiết lập QR' })
+  await expect(saveErrorDialog).toBeVisible()
+  await expect(saveErrorDialog.getByRole('alert')).toHaveText('Không lưu được QR cho khoản này. Hãy thử lại.')
+  await saveErrorDialog.getByRole('button', { name: 'Đóng', exact: true }).last().click()
+  await expect(saveErrorDialog).toBeHidden()
   const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_installment_plan_qr')
   expect(update?.body).toEqual({ p_plan_id: 'plan-cobalt-02', p_qr_image_path: expect.stringMatching(/^00000000-0000-4000-8000-000000000001\/[\w-]+\.png$/) })
   expect(mock.installmentSummary.find((plan) => plan.id === 'plan-cobalt-02')?.payment_qr_image_path).toBe(initialPath)
