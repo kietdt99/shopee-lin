@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, CircleX, CreditCard, Download, Eye, EyeOff, Info, LogOut, Package, Plus, QrCode, ReceiptText, RotateCcw, Search, Pencil, Trash2, Users, X } from 'lucide-react'
 import { formatDate, formatVnd } from './lib/format'
 import { billingCycleLabel, billingCycleRange } from './lib/billingCycle'
@@ -561,6 +561,9 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showInstallmentQrHelp, setShowInstallmentQrHelp] = useState(false)
+  const [installmentQrHelpPlacement, setInstallmentQrHelpPlacement] = useState<'above' | 'below'>('below')
+  const installmentQrHelpTriggerRef = useRef<HTMLButtonElement>(null)
+  const installmentQrHelpContentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!showInstallmentQrHelp) return
@@ -569,6 +572,36 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [showInstallmentQrHelp])
+
+  useLayoutEffect(() => {
+    if (!showInstallmentQrHelp) return
+
+    const updateHelpPlacement = () => {
+      const trigger = installmentQrHelpTriggerRef.current
+      const content = installmentQrHelpContentRef.current
+      if (!trigger || !content) return
+
+      const triggerBounds = trigger.getBoundingClientRect()
+      const availableBelow = window.innerHeight - triggerBounds.bottom
+      const availableAbove = triggerBounds.top
+      const requiredHeight = content.getBoundingClientRect().height + 8
+      const placement = requiredHeight <= availableBelow
+        ? 'below'
+        : requiredHeight <= availableAbove
+          ? 'above'
+          : availableBelow >= availableAbove ? 'below' : 'above'
+
+      setInstallmentQrHelpPlacement(placement)
+    }
+
+    updateHelpPlacement()
+    window.addEventListener('resize', updateHelpPlacement)
+    window.addEventListener('scroll', updateHelpPlacement, true)
+    return () => {
+      window.removeEventListener('resize', updateHelpPlacement)
+      window.removeEventListener('scroll', updateHelpPlacement, true)
+    }
   }, [showInstallmentQrHelp])
 
   useEffect(() => {
@@ -682,8 +715,8 @@ function PaymentSettingsPanel({ settings, currentImageUrl, plans, installmentQrS
     </section>
     <section className="section-card installment-payment-settings">
       <div className="section-heading"><div><p className="overview-cycle-label">Khoản riêng</p><h2>QR Thanh Toán Trả Góp</h2></div><div className="installment-qr-help">
-        <button className="installment-qr-help__trigger" type="button" aria-label="Giải thích về QR trả góp" aria-expanded={showInstallmentQrHelp} aria-controls="installment-qr-help-text" aria-describedby={showInstallmentQrHelp ? 'installment-qr-help-text' : undefined} onClick={() => setShowInstallmentQrHelp((visible) => !visible)}><Info size={18} aria-hidden="true" /></button>
-        <div className="installment-qr-help__content" id="installment-qr-help-text" role="tooltip" hidden={!showInstallmentQrHelp}>Mỗi QR gắn riêng với một khoản trả góp. Ảnh được giữ nguyên; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị, không xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</div>
+        <button ref={installmentQrHelpTriggerRef} className="installment-qr-help__trigger" type="button" aria-label="Giải thích về QR trả góp" aria-expanded={showInstallmentQrHelp} aria-controls="installment-qr-help-text" aria-describedby={showInstallmentQrHelp ? 'installment-qr-help-text' : undefined} onClick={() => setShowInstallmentQrHelp((visible) => !visible)}><Info size={18} aria-hidden="true" /></button>
+        <div ref={installmentQrHelpContentRef} className="installment-qr-help__content" data-placement={installmentQrHelpPlacement} id="installment-qr-help-text" role="tooltip" hidden={!showInstallmentQrHelp}>Mỗi QR gắn riêng với một khoản trả góp. Ảnh được giữ nguyên; ứng dụng chỉ đọc nội dung chuyển khoản để hiển thị, không xác minh ngân hàng, người nhận, đích nhận tiền hay trạng thái thanh toán.</div>
       </div></div>
       {plans.length === 0 ? <p className="empty-state">Tạo khoản trả góp trước khi thiết lập QR.</p> : <div className="installment-qr-admin-list">{plans.map((plan) => <article className="installment-qr-admin-card" key={plan.id}>
         <div className="installment-qr-admin-heading"><strong>{plan.name}</strong><span>Còn lại {formatVnd(Math.max(0, plan.total_amount - plan.total_paid))}</span></div>
