@@ -2,8 +2,8 @@ name: E2E Daily
 
 on:
   schedule:
-    - cron: '5 3 * * *'
-      timezone: 'Asia/Ho_Chi_Minh'
+    - cron: "5 3 * * *"
+      timezone: "Asia/Ho_Chi_Minh"
   workflow_dispatch:
 
 concurrency:
