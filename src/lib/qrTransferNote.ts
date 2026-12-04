@@ -86,6 +86,17 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     if (centeredResult.status === 'found' || centeredResult.status === 'ambiguous') return centeredResult
     let qrWithoutNoteFound = fullImageResult.status === 'missing' || centeredResult.status === 'missing'
 
+    // Full-frame VietQR cards can place the square QR at about 82% of the
+    // shorter image dimension. Crops that are slightly larger include nearby
+    // artwork and may prevent jsQR from locating the code; try the fitted crop.
+    const fittedSide = Math.min(bitmap.width, bitmap.height) * 0.82
+    const fittedX = (bitmap.width - fittedSide) / 2
+    const fittedCenterY = bitmap.height * 0.52
+    const fittedY = Math.max(0, Math.min(bitmap.height - fittedSide, fittedCenterY - fittedSide / 2))
+    const fittedResult = tryDecode(fittedX, fittedY, fittedSide, fittedSide)
+    if (fittedResult.status === 'found' || fittedResult.status === 'ambiguous') return fittedResult
+    qrWithoutNoteFound ||= fittedResult.status === 'missing'
+
     for (const ratio of [0.9, 0.8, 0.75, 0.7, 0.65]) {
       const side = Math.min(bitmap.width, bitmap.height) * ratio
       const x = (bitmap.width - side) / 2

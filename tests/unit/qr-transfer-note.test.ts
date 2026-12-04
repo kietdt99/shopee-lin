@@ -54,6 +54,17 @@ describe('QR image note decoding outcomes', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
+  it('tries a fitted crop for a QR filling about 82% of a full-frame payment card', async () => {
+    vi.mocked(jsQR).mockImplementation(() => {
+      const [, x, y, width, height] = drawImage.mock.calls.at(-1) ?? []
+      const centerY = Number(y) + Number(height) / 2
+      const isFittedCrop = Math.abs(Number(width) / 256 - 0.82) < 0.001 && Math.abs(centerY / 256 - 0.52) < 0.001
+      return isFittedCrop ? { data: payloadWithNote } as ReturnType<typeof jsQR> : null
+    })
+
+    await expect(decodeQrTransferNote(new Blob(['synthetic QR image']))).resolves.toEqual({ status: 'found', note: 'be Lin tra gop s25u' })
+  })
+
   it('distinguishes a readable QR without a transfer note from an unreadable image', async () => {
     vi.mocked(jsQR).mockReturnValue({ data: '000201010212' } as ReturnType<typeof jsQR>)
     await expect(decodeQrTransferNote(new Blob(['synthetic QR image']))).resolves.toEqual({ status: 'missing', note: '' })
