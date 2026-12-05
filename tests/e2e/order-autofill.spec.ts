@@ -1,6 +1,51 @@
 import { test, expect, mockSupabase, signIn } from './fixtures'
+import type { Locator } from '@playwright/test'
 
 const mayCycle = { id: 'cycle-may-2026', label: '05.2026', starts_on: '2026-04-21', ends_on: '2026-05-20', opening_balance: 0, status: 'open' as const }
+
+async function expectOcrEntryBeforeManualFields(dialog: Locator) {
+  const ocrSection = dialog.locator('.order-screenshot-ocr')
+  const uploadControl = dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP để đọc')
+  const description = dialog.getByLabel('Mô Tả Đơn Hàng')
+
+  await expect(ocrSection).toBeVisible()
+  await expect(ocrSection.getByRole('heading', { name: 'Đọc ảnh đơn hàng bằng OCR' })).toBeVisible()
+  await expect(uploadControl).toBeVisible()
+  await expect(ocrSection.getByText(/Ảnh được xử lý ngay trên thiết bị/)).toBeVisible()
+  await expect(ocrSection.getByText(/không tải ảnh hoặc văn bản OCR lên máy chủ/)).toBeVisible()
+  await expect(description).toBeEditable()
+
+  const [ocrBottom, descriptionTop] = await Promise.all([
+    ocrSection.evaluate((element) => element.getBoundingClientRect().bottom),
+    description.evaluate((element) => element.getBoundingClientRect().top),
+  ])
+  expect(ocrBottom, 'OCR upload and privacy guidance should precede editable manual fields').toBeLessThan(descriptionTop)
+}
+
+test('mobile Add Order shows OCR entry first and keeps manual fields available', async ({ page, expectNoHorizontalOverflow }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chrome-mobile-320', 'Run the 320px OCR-first visual check once; desktop OCR lifecycle tests cover parsing and saving behavior.')
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await mockSupabase(page, 'admin', { cycles: [mayCycle] })
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
+  await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
+  await expectOcrEntryBeforeManualFields(dialog)
+  await expectNoHorizontalOverflow()
+
+  const uploadLabel = dialog.locator('.order-screenshot-ocr-file')
+  const help = dialog.locator('.order-screenshot-ocr').getByText(/Ảnh được xử lý ngay trên thiết bị/)
+  await expect(uploadLabel).toBeInViewport()
+  await expect(help).toBeInViewport()
+  await expect(dialog.getByLabel('Ngày Giao')).toBeEditable()
+  await expect(dialog.getByLabel('Số Tiền (VND)')).toBeEditable()
+  await expect(dialog.getByLabel('Tên sản phẩm 1')).toBeEditable()
+  await expect(dialog.getByLabel('Số lượng sản phẩm 1')).toBeEditable()
+  await expect(dialog.getByRole('checkbox', { name: 'Tôi đã tự kiểm tra trên Shopee và xác nhận đơn đã giao thành công' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('order-ocr-first-fold-320x568.png') })
+})
 
 function createdOrderResponse(payload: Record<string, any>) {
   return {
@@ -44,7 +89,7 @@ test('OCR failure leaves an editable draft and requires delivery confirmation an
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
   expect(ocrPayloadRequests).toEqual([])
-  await dialog.getByText('Đọc ảnh chụp đơn hàng (tùy chọn)').click()
+  await expectOcrEntryBeforeManualFields(dialog)
 
   const blankPngBase64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -55,7 +100,7 @@ test('OCR failure leaves an editable draft and requires delivery confirmation an
     context.fillRect(0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/png').split(',')[1]
   })
-  const imageInput = dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP')
+  const imageInput = dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP để đọc')
   const blankPng = {
     name: 'synthetic-order-screenshot.png',
     mimeType: 'image/png',
@@ -70,7 +115,7 @@ test('OCR failure leaves an editable draft and requires delivery confirmation an
   await expect(description).toBeEditable()
   await expect(deliveryDate).toBeEditable()
   await expect(amount).toBeEditable()
-  await expect(dialog.locator('.order-screenshot-ocr-content [role="alert"]')).toContainText('Không thể đọc ảnh')
+  await expect(dialog.locator('.order-screenshot-ocr').getByRole('alert')).toContainText('Không thể đọc ảnh')
   await expect(description).toHaveValue('')
   await expect(deliveryDate).toHaveValue('')
   await expect(amount).toHaveValue('')
@@ -115,7 +160,7 @@ test('real local OCR worker fills an editable draft from a synthetic image witho
   await page.getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
-  await dialog.getByText('Đọc ảnh chụp đơn hàng (tùy chọn)').click()
+  await expectOcrEntryBeforeManualFields(dialog)
 
   const syntheticPng = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -135,7 +180,7 @@ test('real local OCR worker fills an editable draft from a synthetic image witho
     return canvas.toDataURL('image/png').split(',')[1]
   })
   const ocrStartedAt = Date.now()
-  await dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP').setInputFiles({
+  await dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP để đọc').setInputFiles({
     name: 'synthetic-ocr-success.png',
     mimeType: 'image/png',
     buffer: Buffer.from(syntheticPng, 'base64'),
@@ -180,9 +225,9 @@ test('replacing a successful OCR image clears untouched suggestions and keeps Ad
   await page.getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
-  await dialog.getByText('Đọc ảnh chụp đơn hàng (tùy chọn)').click()
+  await expectOcrEntryBeforeManualFields(dialog)
 
-  const imageInput = dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP')
+  const imageInput = dialog.getByLabel('Chọn ảnh PNG, JPG hoặc WebP để đọc')
   const firstImageBase64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 1800
@@ -232,7 +277,7 @@ test('replacing a successful OCR image clears untouched suggestions and keeps Ad
     mimeType: 'image/png',
     buffer: Buffer.from(blankImageBase64, 'base64'),
   })
-  await expect(dialog.locator('.order-screenshot-ocr-content [role="alert"]')).toContainText('Không đọc được chữ rõ ràng', { timeout: 30_000 })
+  await expect(dialog.locator('.order-screenshot-ocr').getByRole('alert')).toContainText('Không đọc được chữ rõ ràng', { timeout: 30_000 })
 
   await expect(description).toHaveValue('')
   await expect(deliveryDate).toHaveValue('')
