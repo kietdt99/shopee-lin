@@ -18,12 +18,12 @@
 
 ### Added
 
-- Add delivery-confirmed Shopee order entry with editable review-before-save fields, local screenshot OCR backup, structured product snapshots, and retry-safe create behavior. The Shopee URL remains reference-only in this candidate; supported buyer-order link extraction is not implemented and remains a P0 blocker.
-- Add Admin New Report preview using current Shopee cycle balances and outstanding installment plans, with a send-confirmation UI that explicitly does not send email.
+- Add delivery-confirmed Shopee order entry with local screenshot OCR as the primary assisted-entry path, editable review-before-save fields, structured product snapshots, and retry-safe create behavior. The Shopee URL is optional reference metadata only; no automatic link access or extraction is performed. Buyer-order integration is deferred and does not block this candidate.
+- Add Admin New Report preview using current Shopee cycle balances and outstanding installment plans. Intended recipient controls are Admin and Viewer role toggles, both on by default in every environment, with confirmation listing selected roles and no arbitrary email-address entry. The sample popup awaits customer review; the current confirmation explicitly says no email is sent, and no delivery provider or live sending is configured.
 
 ### Quality
 
-- Add regression coverage for responsive layouts, reduced motion, keyboard focus, touch-target sizing, Viewer Reports redirect/history behavior, product snapshots, paid-plan Overview visibility, and the New Report preview/no-send behavior. Automated and mocked checks do not establish hosted data/security, Shopee buyer-link access, physical-device behavior, or production release status.
+- Add regression coverage for responsive layouts, reduced motion, keyboard focus, touch-target sizing, Viewer Reports redirect/history behavior, product snapshots, paid-plan Overview visibility, and the New Report preview/no-send behavior. Automated and mocked checks do not establish hosted data/security, physical-device behavior, or production release status. Buyer-order link extraction is intentionally deferred from v0.2.1.
 
 ## [0.2.0] — 2026-12-03
 
