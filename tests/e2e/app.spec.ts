@@ -1196,24 +1196,32 @@ test('cycle and status filter popovers stay clear of the toolbar and inside narr
     const menuBounds = await menu.boundingBox()
     const toolbarBounds = await toolbar.boundingBox()
     const headingBounds = await heading.boundingBox()
+    const brandBounds = await page.locator('.brand-link').boundingBox()
     expect(menuBounds, `${width}px: filter menu visible`).not.toBeNull()
     expect(toolbarBounds, `${width}px: order toolbar visible`).not.toBeNull()
     expect(headingBounds, `${width}px: page heading visible`).not.toBeNull()
+    expect(brandBounds, `${width}px: app brand header visible`).not.toBeNull()
     const viewport = page.viewportSize()!
     expect(menuBounds!.x, `${width}px: menu left edge stays on screen`).toBeGreaterThanOrEqual(0)
     expect(menuBounds!.x + menuBounds!.width, `${width}px: menu right edge stays on screen`).toBeLessThanOrEqual(viewport.width)
-    expect(menuBounds!.y, `${width}px: menu begins below full toolbar`).toBeGreaterThanOrEqual(toolbarBounds!.y + toolbarBounds!.height)
-    expect(menuBounds!.y, `${width}px: menu does not cover the page heading`).toBeGreaterThanOrEqual(headingBounds!.y + headingBounds!.height)
     expect(menuBounds!.y + menuBounds!.height, `${width}px: menu bottom stays on screen`).toBeLessThanOrEqual(viewport.height)
+
+    const overlaps = (bounds: NonNullable<typeof menuBounds>) => menuBounds!.x < bounds.x + bounds.width
+      && menuBounds!.x + menuBounds!.width > bounds.x
+      && menuBounds!.y < bounds.y + bounds.height
+      && menuBounds!.y + menuBounds!.height > bounds.y
+    if (width > 900) {
+      expect(menuBounds!.y, `${width}px: desktop menu begins below the toolbar`).toBeGreaterThanOrEqual(toolbarBounds!.y + toolbarBounds!.height)
+      expect(menuBounds!.y, `${width}px: desktop menu begins below the page heading`).toBeGreaterThanOrEqual(headingBounds!.y + headingBounds!.height)
+    } else {
+      expect(overlaps(brandBounds!), `${width}px: mobile popover does not cover the app header`).toBe(false)
+      expect(overlaps(headingBounds!), `${width}px: mobile popover does not cover the page heading`).toBe(false)
+    }
 
     for (const control of controls) {
       const bounds = await control.boundingBox()
       expect(bounds, `${width}px: toolbar control remains visible`).not.toBeNull()
-      const overlaps = menuBounds!.x < bounds!.x + bounds!.width
-        && menuBounds!.x + menuBounds!.width > bounds!.x
-        && menuBounds!.y < bounds!.y + bounds!.height
-        && menuBounds!.y + menuBounds!.height > bounds!.y
-      expect(overlaps, `${width}px: popover does not overlap toolbar controls`).toBe(false)
+      expect(overlaps(bounds!), `${width}px: popover does not overlap toolbar controls`).toBe(false)
     }
     await expectNoHorizontalOverflow()
   }
@@ -1221,8 +1229,9 @@ test('cycle and status filter popovers stay clear of the toolbar and inside narr
     for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(before[key] - after[key]), `trigger ${key} stays stable`).toBeLessThanOrEqual(1)
   }
 
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: width === 320 ? 800 : 844 })
+  for (const viewport of [{ width: 320, height: 800 }, { width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+    const { width, height } = viewport
+    await page.setViewportSize(viewport)
     const cycleTrigger = controls[0]
     const cycleBefore = await cycleTrigger.boundingBox()
     expect(cycleBefore).not.toBeNull()

@@ -28,6 +28,7 @@ jobs:
       - run: pnpm exec playwright install chrome msedge
       - run: pnpm test:bundle
       - run: pnpm test:e2e
+      - run: pnpm exec playwright test --config=playwright.brand-preview.config.ts
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

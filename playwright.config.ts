@@ -23,12 +23,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chrome-desktop',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     },
     {
       name: 'edge-desktop',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: { ...devices['Desktop Chrome'], channel: 'msedge' },
     },
     {
@@ -51,7 +51,7 @@ export default defineConfig({
     },
     {
       name: 'chrome-mobile-390',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: {
         ...devices['Pixel 7'],
         channel: 'chrome',
@@ -60,7 +60,7 @@ export default defineConfig({
     },
     {
       name: 'edge-mobile-390',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: {
         ...devices['Pixel 7'],
         channel: 'msedge',
@@ -69,7 +69,7 @@ export default defineConfig({
     },
     {
       name: 'chrome-mobile-320',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: {
         viewport: { width: 320, height: 800 },
         isMobile: true,
@@ -79,7 +79,7 @@ export default defineConfig({
     },
     {
       name: 'edge-mobile-320',
-      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts'],
+      testIgnore: ['**/qr-fallback.spec.ts', '**/auth-login-failure.spec.ts', '**/auth-routing.spec.ts', '**/lotus-pages-preview.spec.ts'],
       use: {
         viewport: { width: 320, height: 800 },
         isMobile: true,
