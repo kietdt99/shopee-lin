@@ -8,6 +8,7 @@
     "supabase:local:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/start-local-supabase.ps1",
     "supabase:local:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/stop-local-supabase.ps1",
     "build": "tsc -b && vite build",
+    "build:preview": "node scripts/qa/verify-preview-build-env.mjs && tsc -b && vite build --mode preview && node scripts/qa/verify-preview-artifact.mjs dist",
     "preview": "vite preview",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

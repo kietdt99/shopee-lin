@@ -1,0 +1,63 @@
+name: Preview artifact (isolated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-artifact-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-preview-artifact:
+    if: startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/preview/')
+    environment:
+      name: v021-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test preview environment and base guards
+        run: pnpm exec vitest run tests/unit/preview-build-config.test.ts
+      - name: Validate isolated preview variables
+        run: node scripts/qa/verify-preview-build-env.mjs
+        env:
+          PREVIEW_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          PREVIEW_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          PREVIEW_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+          VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+      - name: Build isolated preview artifact
+        run: pnpm build:preview
+        env:
+          PREVIEW_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          PREVIEW_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          PREVIEW_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+          VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+      - name: Verify built artifact uses preview config
+        run: node scripts/qa/verify-preview-artifact.mjs dist
+        env:
+          PREVIEW_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          PREVIEW_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          PREVIEW_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+          VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_BASE_PATH: ${{ vars.PREVIEW_BASE_PATH }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: shopeelin-v021-preview-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
