@@ -10,6 +10,13 @@
 
 - Refresh the Viewer visual hierarchy across Overview, navigation, Orders, and Installments for clearer debt and payment scanning.
 - Remove Reports from Viewer navigation and redirect Viewer Reports deep links/history to Orders; keep Admin Reports unchanged.
+- Hide fully paid installment plans from Viewer Overview while keeping their records and contribution history available in Trả Góp.
+- Apply the selected Sen Vườn logo, ShopeeLin tab title, and mint/pink Viewer colors to distinguish Shopee debt from installment balances.
+- Remove duplicate Viewer detail shortcuts so Orders and Trả Góp remain direct navigation items.
+
+### Added
+
+- Add review-before-save Shopee order entry with local screenshot OCR as a backup, structured product snapshots, and retry-safe create behavior. Shopee buyer-order link extraction remains unresolved; the URL is currently saved only as a reference.
 
 ### Quality
 
