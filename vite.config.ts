@@ -12,6 +12,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react()],
     base: resolveViteBasePath(command, basePath),
+    build: { manifest: true },
   }
 })
 
