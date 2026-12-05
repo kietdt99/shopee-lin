@@ -1560,7 +1560,6 @@ function InstallmentQrSettings({ plan, qrState, transferNote, onRefreshImage, on
     </div>
     <label className="payment-image-label">Ảnh QR cho {plan.name}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => void selectImage(event.target.files?.[0])} /></label>
     <button className="secondary-button" type="submit" disabled={saving || !imageFile || selectedQrNote?.status !== 'found'}>{saving ? 'Đang Lưu…' : 'Lưu QR Cho Khoản Này'}</button>
-    {error && <NoticeDialog title="Không thể thiết lập QR" message={error} onClose={() => setError('')} />}
   </form>
 }
 

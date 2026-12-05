@@ -123,7 +123,7 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     for (const [index, region] of candidateRegions.entries()) {
       // Keep the exhaustive ambiguity check from monopolizing the main thread
       // across many poster crops; allow input, paint, and navigation between tries.
-      if (index > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+      if (index > 0) await new Promise<void>((resolve) => setTimeout(resolve, 0))
       const result = region.side === 0
         ? tryDecode(0, 0, bitmap.width, bitmap.height)
         : tryDecode(region.x, region.y, region.side, region.side)
