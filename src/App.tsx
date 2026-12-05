@@ -552,7 +552,34 @@ function Login({ email, password, message, localAccounts, onLoginAsLocal, onEmai
   const [showPassword, setShowPassword] = useState(false)
 
   if (localAccounts.length > 0) {
-    return <main className="centered"><section className="auth-card"><p className="eyebrow">ShopeeLin · Dùng Thử</p><h1>Chọn Tài Khoản</h1><p>Chọn một tài khoản để kiểm tra quyền và giao diện.</p><section className="local-login-picker" aria-label="Tài Khoản Dùng Thử"><div className="local-login-options">{localAccounts.map((account) => <button className="local-login-option" data-testid={`local-login-${account.role === 'Admin' ? 'admin' : 'tester'}`} key={account.email} type="button" onClick={() => onLoginAsLocal(account)}><strong>{account.role}</strong><span>{account.displayName}</span></button>)}</div><p className="local-login-hint">Chỉ kết nối Supabase cục bộ; không đăng nhập vào bản chính thức.</p></section>{message && <p className="form-message">{message}</p>}</section></main>
+    return (
+      <main className="centered">
+        <section className="auth-card">
+          <div className="login-brand"><BrandLogo /></div>
+          <p className="eyebrow">Dùng Thử</p>
+          <h1>Chọn Tài Khoản</h1>
+          <p>Chọn một tài khoản để kiểm tra quyền và giao diện.</p>
+          <section className="local-login-picker" aria-label="Tài Khoản Dùng Thử">
+            <div className="local-login-options">
+              {localAccounts.map((account) => (
+                <button
+                  className="local-login-option"
+                  data-testid={`local-login-${account.role === 'Admin' ? 'admin' : 'tester'}`}
+                  key={account.email}
+                  type="button"
+                  onClick={() => onLoginAsLocal(account)}
+                >
+                  <strong>{account.role}</strong>
+                  <span>{account.displayName}</span>
+                </button>
+              ))}
+            </div>
+            <p className="local-login-hint">Chỉ kết nối Supabase cục bộ; không đăng nhập vào bản chính thức.</p>
+          </section>
+          {message && <p className="form-message">{message}</p>}
+        </section>
+      </main>
+    )
   }
 
   return (
