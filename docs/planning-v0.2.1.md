@@ -1,4 +1,26 @@
-# ShopeeLin v0.2.1 — Viewer Visual Refresh
+# ShopeeLin v0.2.1 — Product Update and Release Plan
+
+> **Scope revision — 2026-12-05:** This plan began as a Viewer visual refresh. It is no longer a complete description of v0.2.1: later customer-approved Admin work and branding/report changes are tracked below. The original Viewer backlog is retained as historical scope/evidence; it does not imply the new work is implemented or released. This file remains the single v0.2.1 backlog and release record.
+
+## Current release status (2026-12-05)
+
+- **v0.2.0:** previously released to production. v0.2.1 has not been released or deployed.
+- **Add Order P0:** an isolated implementation candidate exists on `feature/order-autofill-integrated` at `83fe4be`. It includes local screenshot OCR, editable extracted fields/items, delivery attestation, item metadata, idempotent create/retry, and edit protections for snapshot-backed descriptions. This is candidate code only; it has not been merged to `main`, migrated, or deployed.
+- **Buyer-order link extraction:** not implemented. Current link handling stores a reference URL; no official supported buyer-order API/access path has been confirmed. This is a **P0 release blocker** while the customer requires link-first entry. Do not substitute scraping, browser-cookie collection, or an unofficial MCP. Screenshot OCR remains the requested backup path, not a substitute that closes this blocker.
+- **Backend/security:** new additive RPC and staged ACL design received independent static database/security review. No SQL migration, RLS, idempotency concurrency, or hosted behavior has been executed. Runtime DB verification is still open and must use a separately verified scratch project/config only; never reuse the imported local DB or production project.
+- **Browser/automated QA evidence for the candidate:** isolated QA commit `bd41b95` on `test/order-autofill-integrated` reports full Playwright E2E **623 passed, 25 expected skipped, 0 failed / 648 total** (9.0 minutes), full unit suite **71/71**, OCR parser **6/6**, focused Add Order browser E2E **5/5**, targeted legacy order regressions **7/7**, and `pnpm build` passed on candidate `83fe4be`. These are synthetic/mock-based results; they do not establish live Supabase/RLS/migration behavior, Shopee link access, physical-device behavior, or production readiness. The QA commit is not yet integrated into the feature candidate.
+- **Other customer-approved changes pending backlog refinement/implementation:** Admin New Report preview/send-to-two-recipients flow; remove Excel/PDF export; redesigned lotus logo and corresponding app/tab icon with the selected “Sen Vườn” direction; clearer visual separation of Shopee debt from installment debt. No email delivery, logo integration, or production changes are claimed by the Add Order candidate.
+- **Release decision:** **NO-GO** until supported buyer-order link retrieval is resolved or the customer changes the P0 requirement, all code and QA changes are integrated/reviewed, database runtime/security and migration sequencing are verified safely, other accepted v0.2.1 scope is completed or explicitly reprioritized, and release gates below pass. No production deploy or production data mutation has occurred in this work.
+
+### Updated release invariants for Add Order
+
+- Link lookup may only use an official, supported Shopee buyer-order access mechanism. Do not scrape authenticated pages, collect cookies, or use unofficial MCP/API access.
+- OCR is local to the device; the source screenshot/image bytes are not uploaded or persisted. Extracted values remain editable and no order is written before explicit save.
+- `orders.amount` is the only debt amount. Product metadata is a bounded JSON snapshot (name, variant, quantity, optional Shopee image URL); there are no per-item prices/debt calculations. Product images are referenced by URL only.
+- Use delivery date, not order placement date. Extract the final post-voucher/post-shipping payable amount (`Thành tiền` when present). Ambiguous or missing values require Admin review rather than guessing.
+- New orders require Admin attestation that the order has been delivered and at least one named item with a positive integer quantity. This is an Admin attestation, not an automated Shopee verification.
+- Create retries use the same UUID only for the same payload; a changed payload must not be silently retried under that UUID. A failed/uncertain request must not create duplicate debt.
+- Apply the additive RPC before UI cutover; only revoke legacy direct-write paths after the new UI is deployed and verified, in the reviewed staged sequence. Do not apply either stage to production as part of this planning task.
 
 Status: In progress; release gates remain open
 Planning date: 2026-12-03
