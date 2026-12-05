@@ -1,13 +1,11 @@
 name: Production UI Smoke
 
 on:
-  schedule:
-    - cron: "5 3 * * *"
-      timezone: "Asia/Ho_Chi_Minh"
   workflow_dispatch:
   workflow_run:
-    workflows: [Deploy release]
+    workflows: [Deploy release, E2E Daily]
     types: [completed]
+    branches: [main, 'release/v*']
 
 concurrency:
   group: production-ui-smoke
@@ -17,8 +15,28 @@ permissions:
   contents: read
 
 jobs:
+  wait-after-e2e-daily:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'E2E Daily' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.head_branch == 'main'
+    name: Wait one hour after scheduled full E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - name: Delay the production UI smoke by one hour
+        run: sleep 3600
+
   smoke:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'release/v'))
+    needs: [wait-after-e2e-daily]
+    if: >-
+      always() && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.name == 'Deploy release' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          startsWith(github.event.workflow_run.head_branch, 'release/v')
+        ) ||
+        needs.wait-after-e2e-daily.result == 'success'
+      )
     name: Read-only UI smoke with mocked data
     runs-on: ubuntu-latest
     timeout-minutes: 20
