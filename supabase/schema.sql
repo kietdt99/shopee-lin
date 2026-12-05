@@ -493,8 +493,8 @@ begin
      or p_amount is null or p_amount <= 0 then
     raise exception 'Delivery date, description, and positive amount are required';
   end if;
-  if p_item_snapshot is not null and not public.is_valid_order_item_snapshot(p_item_snapshot) then
-    raise exception 'Order item snapshot is invalid';
+  if p_item_snapshot is null or not public.is_valid_order_item_snapshot(p_item_snapshot) then
+    raise exception 'Order item details are required and must be valid';
   end if;
   if p_shopee_order_url is not null then
     parsed_shopee_order_id := public.shopee_order_id_from_url(p_shopee_order_url);
@@ -513,11 +513,7 @@ begin
   select * into order_row from public.orders
   where request_idempotency_key = p_idempotency_key;
   if found then
-    if order_row.placed_at is distinct from p_delivery_date
-       or order_row.description is distinct from btrim(p_description)
-       or order_row.amount is distinct from p_amount
-       or order_row.shopee_order_id is distinct from parsed_shopee_order_id
-       or order_row.create_request_payload is distinct from request_payload then
+    if order_row.create_request_payload is distinct from request_payload then
       raise exception using errcode = '23505',
         message = 'Idempotency key was already used with a different order payload';
     end if;

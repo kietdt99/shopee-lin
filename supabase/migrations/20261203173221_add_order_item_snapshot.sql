@@ -71,10 +71,6 @@ begin
 end;
 $$;
 
--- Order creation is performed through Admin-guarded atomic RPCs. Never expose
--- direct INSERT to authenticated clients, even temporarily in the migration chain.
-revoke insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url, item_snapshot)
-  on table public.orders from public, anon, authenticated;
-revoke insert on table public.orders from public, anon, authenticated;
+-- Keep legacy Admin direct inserts during Stage 1. The dedicated Stage 3 migration revokes them only after the RPC-based UI is deployed and verified.
 revoke all on function public.is_valid_order_item_snapshot(jsonb) from public, anon;
 grant execute on function public.is_valid_order_item_snapshot(jsonb) to authenticated;

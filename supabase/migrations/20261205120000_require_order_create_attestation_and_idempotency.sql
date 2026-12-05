@@ -18,34 +18,8 @@ $$;
 create unique index if not exists orders_request_idempotency_key_unique
   on public.orders (request_idempotency_key) where request_idempotency_key is not null;
 
--- Remove all prior create overloads so no authenticated caller can bypass the
--- required delivery attestation or retry key through a stale RPC signature.
--- Conditional revokes make a rerun safe after the functions have been dropped.
-do $$
-begin
-  if to_regprocedure('public.create_imported_order_with_snapshot(date,text,bigint,text,jsonb)') is not null then
-    execute 'revoke all on function public.create_imported_order_with_snapshot(date,text,bigint,text,jsonb) from public, anon, authenticated';
-    execute 'drop function public.create_imported_order_with_snapshot(date,text,bigint,text,jsonb)';
-  end if;
-  if to_regprocedure('public.create_imported_order_with_snapshot(date,text,bigint,boolean,text,jsonb)') is not null then
-    execute 'revoke all on function public.create_imported_order_with_snapshot(date,text,bigint,boolean,text,jsonb) from public, anon, authenticated';
-    execute 'drop function public.create_imported_order_with_snapshot(date,text,bigint,boolean,text,jsonb)';
-  end if;
-  if to_regprocedure('public.create_order_with_snapshot(date,text,bigint,text,jsonb)') is not null then
-    execute 'revoke all on function public.create_order_with_snapshot(date,text,bigint,text,jsonb) from public, anon, authenticated';
-    execute 'drop function public.create_order_with_snapshot(date,text,bigint,text,jsonb)';
-  end if;
-  if to_regprocedure('public.create_order_with_snapshot(date,text,bigint,boolean,text,jsonb)') is not null then
-    execute 'revoke all on function public.create_order_with_snapshot(date,text,bigint,boolean,text,jsonb) from public, anon, authenticated';
-    execute 'drop function public.create_order_with_snapshot(date,text,bigint,boolean,text,jsonb)';
-  end if;
-end;
-$$;
-
--- Admin order creation is only available through this transactional function.
-revoke insert on table public.orders from public, anon, authenticated;
-revoke insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url, item_snapshot, request_idempotency_key, create_request_payload)
-  on table public.orders from public, anon, authenticated;
+-- Stage 1 is additive: keep the legacy UI writes and old create RPCs available.
+-- Stage 3 revokes them only after the RPC-based UI is deployed and verified.
 create or replace function public.create_order_with_snapshot(
   p_delivery_date date,
   p_description text,
@@ -83,8 +57,8 @@ begin
      or p_amount is null or p_amount <= 0 then
     raise exception 'Delivery date, description, and positive amount are required';
   end if;
-  if p_item_snapshot is not null and not public.is_valid_order_item_snapshot(p_item_snapshot) then
-    raise exception 'Order item snapshot is invalid';
+  if p_item_snapshot is null or not public.is_valid_order_item_snapshot(p_item_snapshot) then
+    raise exception 'Order item details are required and must be valid';
   end if;
   if p_shopee_order_url is not null then
     parsed_shopee_order_id := public.shopee_order_id_from_url(p_shopee_order_url);
@@ -103,11 +77,7 @@ begin
   select * into order_row from public.orders
   where request_idempotency_key = p_idempotency_key;
   if found then
-    if order_row.placed_at is distinct from p_delivery_date
-       or order_row.description is distinct from btrim(p_description)
-       or order_row.amount is distinct from p_amount
-       or order_row.shopee_order_id is distinct from parsed_shopee_order_id
-       or order_row.create_request_payload is distinct from request_payload then
+    if order_row.create_request_payload is distinct from request_payload then
       raise exception using errcode = '23505',
         message = 'Idempotency key was already used with a different order payload';
     end if;

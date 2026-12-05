@@ -460,42 +460,6 @@ begin
 end;
 $$;
 
--- Imported orders use a separate server-enforced contract; no client boolean
--- can opt out of snapshot validation. Manual/legacy creates remain supported
--- through create_order_with_snapshot.
-create or replace function public.create_imported_order_with_snapshot(
-  p_delivery_date date,
-  p_description text,
-  p_amount bigint,
-  p_shopee_order_url text,
-  p_item_snapshot jsonb
-)
-returns jsonb
-language plpgsql
-set search_path = pg_catalog, public
-as $$
-begin
-  if auth.uid() is null or not public.is_admin() then
-    raise exception 'Only an authenticated admin can import an order';
-  end if;
-  if p_item_snapshot is null or not public.is_valid_order_item_snapshot(p_item_snapshot) then
-    raise exception 'Imported orders require a valid nonempty item snapshot';
-  end if;
-  if p_shopee_order_url is null
-     or public.shopee_order_id_from_url(p_shopee_order_url) is null then
-    raise exception 'Imported orders require a valid Shopee order URL';
-  end if;
-
-  return public.create_order_with_snapshot(
-    p_delivery_date,
-    p_description,
-    p_amount,
-    p_shopee_order_url,
-    p_item_snapshot
-  );
-end;
-$$;
-
 create or replace function public.update_order_for_delivery(
   p_order_id uuid,
   p_delivery_date date,
@@ -653,17 +617,5 @@ revoke all on function public.update_order_for_delivery(uuid, date, text, bigint
   from public, anon, authenticated;
 grant execute on function public.update_order_for_delivery(uuid, date, text, bigint, text, text)
   to authenticated;
-revoke all on function public.create_imported_order_with_snapshot(date, text, bigint, text, jsonb)
-  from public, anon, authenticated;
-grant execute on function public.create_imported_order_with_snapshot(date, text, bigint, text, jsonb)
-  to authenticated;
--- The current application uses update_order_for_delivery. The older RPC trusts
--- a client-supplied billing_cycle_id and is not safe for authenticated callers.
-revoke all on function public.update_order(uuid, date, text, bigint, uuid, text, text)
-  from public, anon, authenticated;
--- All order insertion is atomic and Admin-guarded through RPCs.
-revoke insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url, item_snapshot)
-  on table public.orders from public, anon, authenticated;
-revoke insert on table public.orders from public, anon, authenticated;
-revoke insert (label, starts_on, ends_on) on table public.billing_cycles
-  from public, anon, authenticated;
+-- Keep legacy Admin direct writes and the old update_order RPC during Stage 1.
+-- Stage 3 revokes these only after the RPC-based UI is deployed and verified.
