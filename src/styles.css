@@ -304,9 +304,9 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
 
 @media (max-width: 520px) {
   .app-shell-viewer .viewer-overview .v020-debt-card {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 6px;
     min-height: 0;
     padding: 12px;
     border-radius: 16px;
@@ -321,7 +321,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .app-shell-viewer .viewer-overview .v020-debt-card__progress { gap: 4px; margin-top: 1px; }
   .app-shell-viewer .viewer-overview .v020-debt-card__progress-copy { gap: 2px 5px; font-size: .67rem; line-height: 1.25; }
   .app-shell-viewer .viewer-overview .v020-debt-card__progress-track { height: 6px; }
-  .app-shell-viewer .viewer-overview .v020-debt-card__action { width: auto; min-height: 44px; padding: 8px 10px; border-radius: 11px; font-size: .76rem; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__action { width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 11px; font-size: .76rem; }
 }
 
 .new-report-page { max-width: 920px; margin-inline: auto; }
