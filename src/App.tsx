@@ -2224,6 +2224,12 @@ function supportsQrFileSharing() {
 function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,onUpdated}:{orders:Order[];allocations:OrderPaymentAllocation[];plans:InstallmentPlan[];cycles:any[];outstanding:number;dataLoadedAt:Date|null;onUpdated:()=>Promise<void>}){
   const [showSendConfirmation, setShowSendConfirmation] = useState(false)
   const [notice, setNotice] = useState('')
+  const [sendToAdmin, setSendToAdmin] = useState(true)
+  const [sendToViewer, setSendToViewer] = useState(true)
+  const selectedRecipients = [
+    ...(sendToAdmin ? ['Admin'] : []),
+    ...(sendToViewer ? ['Bé Lin'] : []),
+  ]
   const outstandingCycles = cycles
     .map((cycle) => ({
       cycle,
@@ -2252,7 +2258,7 @@ function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,
 
   const confirmSend = () => {
     setShowSendConfirmation(false)
-    setNotice('Chức năng gửi email chưa được cấu hình. Đây chỉ là bản xem trước; không có email nào được gửi.')
+    setNotice('Chức năng gửi email chưa được cấu hình. Báo cáo chưa được gửi.')
   }
 
   return <>
@@ -2260,7 +2266,7 @@ function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,
       <div className="page-heading"><div><p className="eyebrow">Admin · New Report</p><h2>Báo Cáo</h2></div></div>
       <section className="new-report-shell" aria-label="Bản xem trước email báo cáo">
         <div className="new-report-meta">
-          <div><span>Người nhận</span><strong>Admin · Bé Lin</strong></div>
+          <div><span>Người nhận</span><strong>{selectedRecipients.length ? selectedRecipients.join(' · ') : 'Chưa chọn'}</strong></div>
           <div><span>Nội dung email</span><strong>Bản xem trước chính xác</strong></div>
         </div>
         <article className="new-report-email">
@@ -2306,8 +2312,20 @@ function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,
 
           <a className="new-report-app-link" href={appLink.toString()} target="_blank" rel="noreferrer">Mở ShopeeLin để xem chi tiết</a>
         </article>
+        <fieldset className="new-report-recipient-options">
+          <legend>Gửi đến</legend>
+          <label className="new-report-recipient-toggle">
+            <span>Admin</span>
+            <input type="checkbox" role="switch" aria-label="Gửi báo cáo cho Admin" checked={sendToAdmin} onChange={(event) => setSendToAdmin(event.target.checked)} />
+          </label>
+          <label className="new-report-recipient-toggle">
+            <span>Viewer · Bé Lin</span>
+            <input type="checkbox" role="switch" aria-label="Gửi báo cáo cho Viewer, Bé Lin" checked={sendToViewer} onChange={(event) => setSendToViewer(event.target.checked)} />
+          </label>
+          {selectedRecipients.length === 0 && <p className="new-report-recipient-error" role="status">Chọn ít nhất một người nhận.</p>}
+        </fieldset>
         <div className="new-report-actions">
-          <button className="primary-button" type="button" onClick={() => setShowSendConfirmation(true)}>Gửi Báo Cáo</button>
+          <button className="primary-button" type="button" disabled={selectedRecipients.length === 0} onClick={() => setShowSendConfirmation(true)}>Gửi Báo Cáo</button>
           <p>Chức năng gửi email chưa được cấu hình. Bấm nút để xem bước xác nhận; email sẽ không được gửi.</p>
         </div>
       </section>
@@ -2323,11 +2341,15 @@ function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,
     </section>
     {showSendConfirmation && <Dialog title="Xác nhận gửi báo cáo" onClose={() => setShowSendConfirmation(false)}>
       <div className="form-stack new-report-confirmation">
-        <p>Báo cáo sẽ được gửi đến Admin và Bé Lin.</p>
+        <p>Báo cáo sẽ được gửi đến:</p>
+        <ul className="new-report-recipient-list" aria-label="Danh sách người nhận">
+          {selectedRecipients.map((recipient) => <li key={recipient}>{recipient}</li>)}
+        </ul>
+        <p>Số liệu chốt lúc {reportTimestamp}.</p>
         <p className="new-report-send-blocked" role="status">Gửi email chưa được cấu hình. Xác nhận bên dưới chỉ đóng hộp thoại; không có email nào được gửi.</p>
         <div className="dialog-actions">
           <button className="secondary-button" type="button" onClick={() => setShowSendConfirmation(false)}>Hủy</button>
-          <button className="primary-button" type="button" onClick={confirmSend}>Xác nhận</button>
+          <button className="primary-button" type="button" onClick={confirmSend}>Gửi Báo Cáo</button>
         </div>
       </div>
     </Dialog>}
