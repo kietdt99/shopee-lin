@@ -273,7 +273,7 @@ test('Admin overview and installment controls remain available after Viewer refr
   await expect(page.getByRole('button', { name: /Khóa sổ kỳ này|Mở khóa kỳ/ })).toHaveCount(0)
 })
 
-test('Admin Reports remain accessible and show selected-cycle totals', async ({ page }) => {
+test('Admin Reports remain accessible and show the approved New Report preview', async ({ page }) => {
   await mockSupabase(page, 'admin', {
     installmentSummary: plans,
     cycles: [cycle],
@@ -282,7 +282,9 @@ test('Admin Reports remain accessible and show selected-cycle totals', async ({ 
   await page.goto('/')
   await signIn(page, 'admin')
   await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
-  await expect(page.getByText('Synthetic Admin report order')).toBeVisible()
-  await expect(page.locator('.metric').filter({ hasText: 'Đơn phát sinh' }).locator('strong')).toHaveText('25.000 ₫')
+  await expect(page.getByRole('heading', { name: 'Báo Cáo', exact: true })).toBeVisible()
+  await expect(page.getByText('Tổng dư nợ Shopee chưa thanh toán')).toBeVisible()
+  await expect(page.getByText('25.000 ₫').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Xuất Excel' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Lưu PDF' })).toHaveCount(0)
 })

@@ -1424,10 +1424,10 @@ test('All tabs survive refresh and browser Back/Forward while preserving query a
   await expectTabUrl('orders')
 
   await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Báo Cáo', exact: true })).toBeVisible()
   await expectTabUrl('reports')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Báo Cáo', exact: true })).toBeVisible()
   await expectTabUrl('reports')
 
   await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp' }).click()
@@ -1656,31 +1656,6 @@ test('Admin soft-deletes an unpaid order and restores its retained history', asy
   expect(mock.requests.some((request) => request.method === 'DELETE')).toBe(false)
 })
 
-test('Admin exports the selected cycle as an Excel-compatible report', async ({ page }) => {
-  const order: MockOrder = { id: 'order-may', description: 'May report item', placed_at: '2026-05-19', amount: 250000, status: 'unpaid', billing_cycle_id: mayCycle.id }
-  const payment = { id: 'payment-may', paid_at: '2026-05-20', amount: 75000, note: 'Bé Lin chuyển khoản' }
-  const mock = await mockSupabase(page, 'admin', { orders: [order], cycles: [mayCycle, juneCycle], payments: [payment] })
-  await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await page.getByLabel('Kỳ sổ').selectOption(mayCycle.id)
-  await expect(page.getByLabel('Kỳ sổ').locator('option:checked')).toContainText('05.2026 (21/04/2026 – 20/05/2026)')
-
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Xuất Excel' }).click()
-  const download = await downloadPromise
-  expect(download.suggestedFilename()).toBe('bao-cao-05.2026.xls')
-  const filePath = await download.path()
-  expect(filePath).not.toBeNull()
-  const { readFile } = await import('node:fs/promises')
-  const contents = await readFile(filePath!, 'utf8')
-  expect(contents).toContain('<Workbook')
-  expect(contents).toContain('May report item')
-  expect(contents).toContain('250000')
-  expect(contents).toContain('Bé Lin chuyển khoản')
-  expect(contents).toContain('75000')
-  expect(mock.requests.some((request) => request.path === '/rest/v1/rpc/record_order_payment')).toBe(false)
-})
-
 test('Admin closes a cycle with a balance snapshot and reopens it restoring the next opening balance', async ({ page, expectNoHorizontalOverflow }) => {
   const may: MockCycle = { ...mayCycle, opening_balance: 100_000 }
   const june: MockCycle = { ...juneCycle, opening_balance: 42_000 }
@@ -1689,15 +1664,14 @@ test('Admin closes a cycle with a balance snapshot and reopens it restoring the 
   const mock = await mockSupabase(page, 'admin', { orders: [order], cycles: [may, june], payments: [payment] })
   await signIn(page, 'admin')
   await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await page.getByLabel('Kỳ sổ').selectOption(may.id)
+  const cycleManagement = page.locator('.new-report-cycle-management')
+  await cycleManagement.locator('summary').click()
   await expectNoHorizontalOverflow()
 
-  await expect(page.getByText('Còn lại theo kỳ').locator('..').getByText('275.000 ₫')).toBeVisible()
-  await page.getByRole('button', { name: 'Khóa sổ kỳ này' }).click()
+  const mayCycleRow = cycleManagement.locator('li').filter({ hasText: may.label })
+  await mayCycleRow.getByRole('button', { name: 'Khóa kỳ' }).click()
 
-  await expect(page.getByRole('button', { name: 'Mở khóa kỳ' })).toBeVisible()
-  await expect(page.getByText('Kỳ đã khóa. Báo cáo đọc số dư đã lưu tại thời điểm khóa.')).toBeVisible()
-  await expect(page.getByText('Còn lại theo kỳ').locator('..').getByText('275.000 ₫')).toBeVisible()
+  await expect(mayCycleRow.getByRole('button', { name: 'Mở khóa' })).toBeVisible()
   expect(mock.requests.find((request) => request.path === '/rest/v1/rpc/close_billing_cycle')?.body).toEqual({ p_cycle_id: may.id })
   expect(mock.closings).toEqual([{
     billing_cycle_id: may.id,
@@ -1709,33 +1683,11 @@ test('Admin closes a cycle with a balance snapshot and reopens it restoring the 
     next_opening_before: 42_000,
   }])
   expect(mock.cycles.find((cycle) => cycle.id === june.id)?.opening_balance).toBe(275_000)
-  await page.getByLabel('Kỳ sổ').selectOption(june.id)
-  await expect(page.getByText('Dư đầu kỳ').locator('..').getByText('275.000 ₫')).toBeVisible()
-  await page.getByLabel('Kỳ sổ').selectOption(may.id)
 
-  await page.getByRole('button', { name: 'Mở khóa kỳ' }).click()
-  await expect(page.getByRole('button', { name: 'Khóa sổ kỳ này' })).toBeVisible()
-  await expect(page.getByText('Kỳ đã khóa. Báo cáo đọc số dư đã lưu tại thời điểm khóa.')).toHaveCount(0)
+  await mayCycleRow.getByRole('button', { name: 'Mở khóa' }).click()
+  await expect(mayCycleRow.getByRole('button', { name: 'Khóa kỳ' })).toBeVisible()
   expect(mock.requests.find((request) => request.path === '/rest/v1/rpc/reopen_billing_cycle')?.body).toEqual({ p_cycle_id: may.id })
   expect(mock.closings).toHaveLength(0)
 
-  await page.getByLabel('Kỳ sổ').selectOption(june.id)
-  await expect(page.getByText('Dư đầu kỳ').locator('..').getByText('42.000 ₫')).toBeVisible()
   await expectNoHorizontalOverflow()
-})
-
-test('Print report action invokes print and print media hides app navigation/actions', async ({ page }) => {
-  await mockSupabase(page, 'admin', { cycles: [mayCycle] })
-  await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await page.evaluate(() => {
-    window.print = () => { document.documentElement.dataset.printInvoked = 'true' }
-  })
-  await page.getByRole('button', { name: 'Lưu PDF' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-print-invoked', 'true')
-
-  await page.emulateMedia({ media: 'print' })
-  await expect(page.locator('.tabs')).toBeHidden()
-  await expect(page.locator('.report-actions')).toBeHidden()
-  await expect(page.locator('.report-orders')).toBeVisible()
 })

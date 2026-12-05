@@ -42,7 +42,7 @@ test('Login and authenticated application surfaces pass automated accessibility 
   findings.push(...await collectAccessibilityViolations(page, 'Admin installments'))
 
   await page.getByRole('button', { name: 'Báo Cáo' }).click()
-  await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Báo Cáo', exact: true })).toBeVisible()
   findings.push(...await collectAccessibilityViolations(page, 'Admin reports'))
 
   await page.getByRole('button', { name: 'Tài Khoản' }).click()
