@@ -456,7 +456,7 @@ export default function App() {
   return (
     <main className={`app-shell${isAdmin ? '' : ' app-shell-viewer'}`} aria-busy={loading}>
       <aside className={`sidebar${isAdmin ? '' : ' viewer-sidebar'}`}>
-        <button className="brand-link" type="button" onClick={() => navigateToTab('overview')}>
+        <button className="brand-link" type="button" aria-label="ShopeeLin" onClick={() => navigateToTab('overview')}>
           <BrandLogo size={isAdmin ? 'regular' : 'compact'} />
         </button>
         {isAdmin ? <nav className="tabs" aria-label="Điều hướng">
