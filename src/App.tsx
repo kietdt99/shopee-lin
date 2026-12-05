@@ -803,13 +803,8 @@ function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile
 function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab) => void }) {
   return <nav className="tabs viewer-tabs" aria-label="Điều hướng">
     <TabButton active={tab === 'overview'} onClick={() => onNavigate('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
-    <details className="viewer-detail-navigation" open={tab !== 'overview'}>
-      <summary><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
-      <div className="viewer-detail-links">
-        <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
-        <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
-      </div>
-    </details>
+    <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
+    <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
   </nav>
 }
 
@@ -874,10 +869,6 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
       <section className="section-card viewer-details-card">
         <div className="section-heading"><div><p className="overview-cycle-label">Kỳ Hiện Tại</p><h2>{cycleDisplay(currentCycle)}</h2></div></div>
         <p>Thông tin chi tiết và lịch sử được giữ riêng theo từng mục.</p>
-        <div className="viewer-details-actions" aria-label="Xem chi tiết">
-          <button type="button" onClick={() => onNavigate('orders')}><Package size={17} aria-hidden="true" />Đơn Hàng</button>
-          <button type="button" onClick={() => onNavigate('installments')}><CreditCard size={17} aria-hidden="true" />Trả Góp</button>
-        </div>
       </section>
     </section>
   }
