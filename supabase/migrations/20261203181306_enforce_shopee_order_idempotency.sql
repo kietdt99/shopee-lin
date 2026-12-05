@@ -1,7 +1,8 @@
--- Freeze order writes while the preflight and unique index are installed. The
--- preflight is read-only and runs before any schema or data change. The
--- Supabase migration runner wraps this file in its own transaction.
-lock table public.orders in access exclusive mode;
+-- Preflight existing URLs and IDs before installing uniqueness. Do not issue a
+-- standalone LOCK TABLE here: migration runners may execute statements in
+-- autocommit mode. The regular CREATE UNIQUE INDEX below serializes writes while
+-- it builds; if a duplicate races the preflight, index creation fails safely
+-- without accepting duplicate IDs. Resolve the reported duplicate and rerun.
 
 do $$
 declare
