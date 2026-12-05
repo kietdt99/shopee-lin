@@ -24,7 +24,7 @@ The configured Supabase URL must be HTTPS and point to a project other than prod
 
 The preview workflow validates the preview-only variables before building, rejects the production project ref and privileged keys, and checks the generated `dist` bundle for the configured preview URL/key and base path while rejecting the production project ref. Before making any preview URL available to a customer, also verify that Auth succeeds only against synthetic users, all app network calls target the preview project, and no production rows or personal payment/QR evidence are present.
 
-Local artifact-only build with synthetic values is safe for verifying Vite path handling and the guard. It does not prove the preview project exists, that Auth/RLS works, or that a customer can access the artifact from a phone.
+The `build:preview` command runs the environment guard before compiling and scans the finished artifact afterward. Use synthetic values for local artifact-only builds; this verifies Vite path handling and the guard, but does not prove the preview project exists, that Auth/RLS works, or that a customer can access the artifact from a phone.
 
 For an offline artifact check before GitHub Environment variables or a host exist, use synthetic values only (PowerShell):
 

@@ -93,4 +93,12 @@ describe('preview Vite build configuration', () => {
     expect(workflow).not.toContain('secrets.')
     expect(workflow).not.toContain(PRODUCTION_SUPABASE_PROJECT_REF)
   })
+
+  it('makes the preview build shortcut run both config and artifact guards', () => {
+    const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+    const previewBuild = packageJson.scripts['build:preview']
+    expect(previewBuild).toContain('node scripts/qa/verify-preview-build-env.mjs &&')
+    expect(previewBuild).toContain('vite build --mode preview &&')
+    expect(previewBuild).toContain('node scripts/qa/verify-preview-artifact.mjs dist')
+  })
 })
