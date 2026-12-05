@@ -5,22 +5,25 @@
 ### Fixed
 
 - Read the transfer note from full-frame VietQR card images when the QR fills most of the image; preserve the original uploaded image.
+- Keep snapshot-backed product details consistent when editing an order by making those details read-only while preserving supported date/amount edits.
 
 ### Changed
 
 - Refresh the Viewer visual hierarchy across Overview, navigation, Orders, and Installments for clearer debt and payment scanning.
-- Remove Reports from Viewer navigation and redirect Viewer Reports deep links/history to Orders; keep Admin Reports unchanged.
+- Remove Reports from Viewer navigation and redirect Viewer Reports deep links/history to Orders; keep the Admin Báo Cáo tab and replace its old report/export view with the live-data New Report preview.
 - Hide fully paid installment plans from Viewer Overview while keeping their records and contribution history available in Trả Góp.
 - Apply the selected Sen Vườn logo, ShopeeLin tab title, and mint/pink Viewer colors to distinguish Shopee debt from installment balances.
 - Remove duplicate Viewer detail shortcuts so Orders and Trả Góp remain direct navigation items.
+- Remove the Admin Excel/PDF export controls from the report view. The preview and confirmation flow do not send email; provider and delivery setup are not approved or configured.
 
 ### Added
 
-- Add review-before-save Shopee order entry with local screenshot OCR as a backup, structured product snapshots, and retry-safe create behavior. Shopee buyer-order link extraction remains unresolved; the URL is currently saved only as a reference.
+- Add delivery-confirmed Shopee order entry with editable review-before-save fields, local screenshot OCR backup, structured product snapshots, and retry-safe create behavior. The Shopee URL remains reference-only in this candidate; supported buyer-order link extraction is not implemented and remains a P0 blocker.
+- Add Admin New Report preview using current Shopee cycle balances and outstanding installment plans, with a send-confirmation UI that explicitly does not send email.
 
 ### Quality
 
-- Add regression coverage for responsive layouts, reduced motion, keyboard focus, touch-target sizing, Viewer Reports redirect/history behavior, and Admin Reports access.
+- Add regression coverage for responsive layouts, reduced motion, keyboard focus, touch-target sizing, Viewer Reports redirect/history behavior, product snapshots, paid-plan Overview visibility, and the New Report preview/no-send behavior. Automated and mocked checks do not establish hosted data/security, Shopee buyer-link access, physical-device behavior, or production release status.
 
 ## [0.2.0] — 2026-12-03
 
