@@ -488,18 +488,22 @@ test('Viewer can open orders and installments without Reports on responsive layo
   await mockSupabase(page, 'viewer')
   await signIn(page, 'viewer')
 
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng' })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Trả Góp' })).toBeVisible()
+  await expect(page.locator('details.viewer-detail-navigation')).toHaveCount(0)
+  await navigation.getByRole('button', { name: 'Đơn Hàng' }).click()
   await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
   await expect(page.getByText('Chưa Có Đơn Hàng.')).toBeVisible()
   await expectNoHorizontalOverflow()
 
-  await page.getByRole('button', { name: 'Trả Góp' }).click()
+  await navigation.getByRole('button', { name: 'Trả Góp' }).click()
   await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
   await expect(page.getByText('S25 Ultra')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ghi Nhận Lần Góp' })).toHaveCount(0)
   await expectNoHorizontalOverflow()
 
-  await expect(page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
+  await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
   await expectNoHorizontalOverflow()
 })
 

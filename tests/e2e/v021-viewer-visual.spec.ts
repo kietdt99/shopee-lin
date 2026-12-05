@@ -98,7 +98,10 @@ test('Viewer Orders and Installments stay within narrow and desktop layouts', as
     orders: [{ id: 'v021-detail-order', description: 'Synthetic responsive test order', placed_at: '2026-12-01', amount: 25_000, status: 'unpaid', billing_cycle_id: cycle.id }],
   })
   await signIn(page, 'viewer')
-  await page.getByText('Xem chi tiết').click()
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Trả Góp', exact: true })).toBeVisible()
+  await expect(page.locator('details.viewer-detail-navigation')).toHaveCount(0)
 
   const cases = [
     { tab: 'Đơn Hàng', heading: 'Đơn hàng', file: 'orders' },
@@ -108,6 +111,7 @@ test('Viewer Orders and Installments stay within narrow and desktop layouts', as
 
   for (const item of cases) {
     await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: item.tab, exact: true }).click()
+    await expect(navigation.getByRole('button', { name: item.tab, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: item.heading })).toBeVisible()
     for (const viewport of viewports) {
       await page.setViewportSize(viewport)
@@ -159,14 +163,13 @@ test('Viewer Overview and Orders pass automated WCAG 2.1 A/AA scans', async ({ p
 
   await expect(page.getByRole('heading', { name: 'Dư nợ Shopee' })).toBeVisible()
   await scan('Viewer Overview')
-  await page.getByText('Xem chi tiết').click()
   await page.getByRole('navigation', { name: 'Điều hướng' }).getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
   await scan('Viewer Orders')
   expect(findings, 'WCAG 2.1 A/AA violations on refreshed Viewer surfaces').toEqual([])
 })
 
-test('Viewer Reports route redirects to Orders and the detail navigation omits Reports', async ({ page }) => {
+test('Viewer Reports route redirects to Orders and direct navigation omits Reports', async ({ page }) => {
   await mockSupabase(page, 'viewer', { installmentSummary: plans })
   await page.goto('/?tab=reports')
   await signIn(page, 'viewer')
@@ -174,7 +177,9 @@ test('Viewer Reports route redirects to Orders and the detail navigation omits R
   await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('tab') === 'orders')
   const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
   await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Trả Góp', exact: true })).toBeVisible()
   await expect(navigation.getByRole('button', { name: 'Báo Cáo', exact: true })).toHaveCount(0)
+  await expect(page.locator('details.viewer-detail-navigation')).toHaveCount(0)
 
   // Model a legacy browser-history entry from before Reports was removed.
   await page.evaluate(() => window.history.pushState({ legacyTab: 'reports' }, '', '/?tab=reports'))
@@ -209,13 +214,10 @@ test('Viewer key path has visible keyboard focus in navigation order and 44px to
   await signIn(page, 'viewer')
 
   const navigation = page.getByRole('navigation', { name: 'Điều hướng' })
-  const detailsToggle = navigation.locator('.viewer-detail-navigation > summary')
-  await detailsToggle.focus()
-  await page.keyboard.press('Enter')
-  await expect.poll(() => detailsToggle.evaluate((element) => (element.parentElement as HTMLDetailsElement).open)).toBe(true)
-
+  const overviewTab = navigation.getByRole('button', { name: 'Tổng Quan', exact: true })
   const ordersTab = navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })
   const installmentsTab = navigation.getByRole('button', { name: 'Trả Góp', exact: true })
+  await overviewTab.focus()
   await page.keyboard.press('Tab')
   await expect(ordersTab).toBeFocused()
   await expect.poll(() => ordersTab.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
@@ -235,14 +237,10 @@ test('Viewer key path has visible keyboard focus in navigation order and 44px to
       await navigation.getByRole('button', { name: 'Tổng Quan', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Dư nợ Shopee' })).toBeVisible()
     }
-    await detailsToggle.evaluate((element) => {
-      const details = element.parentElement as HTMLDetailsElement
-      details.open = true
-    })
     const geometry = await page.evaluate(() => {
       const selectors = [
-        '.viewer-detail-navigation > summary',
-        '.viewer-detail-links .tab',
+        '.viewer-tabs .tab',
+        '.viewer-details-actions button',
         '.viewer-overview .v020-debt-card--featured .v020-debt-card__action',
         '.viewer-overview .v020-debt-card--installment .v020-debt-card__action',
       ]
