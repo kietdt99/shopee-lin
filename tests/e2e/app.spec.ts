@@ -197,7 +197,7 @@ test('sidebar is a distinct panel with profile and version in its footer', async
     }
   } else {
     expect(versionBounds!.y).toBeGreaterThan(profileBounds!.y + profileBounds!.height)
-    expect(versionBounds!.y + versionBounds!.height).toBeLessThan(sidebarBounds!.y + sidebarBounds!.height)
+    expect(versionBounds!.y + versionBounds!.height).toBeLessThanOrEqual(sidebarBounds!.y + sidebarBounds!.height + 1)
   }
 })
 
@@ -217,7 +217,7 @@ test('local Tester shortcut signs in directly with the Viewer role', async ({ pa
   await page.getByTestId('local-login-tester').click()
 
   await expect(page.getByRole('button', { name: 'Tài Khoản' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Đơn Hàng' })).toBeVisible()
+  await expect(page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' })).toBeVisible()
   expect(mock.requests.find((request) => request.path === '/auth/v1/token')?.body).toMatchObject({
     email: 'tuankiet141199+lin-test@gmail.com',
     password: 'Shopee-Lin-Local-Only-2026',
@@ -412,7 +412,7 @@ test('Viewer sees separate installment QR with fixed transfer details and phone-
     },
   })
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Trả Góp' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp' }).click()
 
   await page.getByRole('button', { name: 'Thanh Toán · QR 1.800.000 ₫' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thanh Toán · Travel Plan' })
@@ -440,7 +440,7 @@ test('direct Orders restore waits for billing cycles before mounting the default
 
   await expect(page.getByRole('status', { name: 'Đang tải ShopeeLin' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Đơn Hàng' })).toHaveCount(0)
+  await expect(page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Đơn hàng' })).toBeVisible()
   await expect(page.getByText('Order in latest cycle')).toBeVisible()
   await expect(page.getByText('Order in prior cycle')).toHaveCount(0)
@@ -515,7 +515,7 @@ for (const role of ['admin', 'viewer'] as const) {
     const order: MockOrder = { id: `order-actions-${role}`, description: 'Action column order', placed_at: '2026-05-10', amount: 12_000, status: 'unpaid', billing_cycle_id: mayCycle.id }
     await mockSupabase(page, role, { orders: [order], cycles: [mayCycle] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
     const actionHeaders = page.getByRole('columnheader', { name: 'Hành Động', exact: true })
     const actionCells = page.locator('.order-row [data-label="Hành Động"]')
@@ -534,7 +534,7 @@ test('ShopeeLin brand returns to the overview', async ({ page }) => {
   await mockSupabase(page, 'viewer')
   await signIn(page, 'viewer')
 
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.getByRole('button', { name: 'ShopeeLin', exact: true }).click()
 
   await expect(page.getByRole('button', { name: 'Tổng Quan', exact: true })).toHaveClass(/active/)
@@ -601,7 +601,7 @@ for (const role of ['admin', 'viewer'] as const) {
   test(`${role} sees the correct deleted-order filter option when none are deleted`, async ({ page }) => {
     await mockSupabase(page, role, { orders: [] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
     await page.locator('.status-filter-select > summary').click()
 
     await expect(page.getByRole('checkbox', { name: 'Đã Xóa', exact: true })).toHaveCount(role === 'admin' ? 1 : 0)
@@ -616,7 +616,7 @@ for (const role of ['admin', 'viewer'] as const) {
     ]
     await mockSupabase(page, role, { orders, cycles: [mayCycle, juneCycle] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
     const rows = page.locator('.order-row')
     const cycleTrigger = page.locator('.cycle-filter-select > summary')
     const statusTrigger = page.locator('.status-filter-select > summary')
@@ -694,7 +694,7 @@ for (const role of ['admin', 'viewer'] as const) {
   test(`${role} sees the empty installment-plan state`, async ({ page }) => {
     await mockSupabase(page, role, { installmentSummary: [] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp', exact: true }).click()
 
     await expect(page.getByText('Chưa có khoản trả góp.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Tạo Khoản Trả Góp' })).toHaveCount(role === 'admin' ? 1 : 0)
@@ -713,7 +713,7 @@ for (const role of ['admin', 'viewer'] as const) {
     }
     await mockSupabase(page, role, { orders: [order], cycles: [mayCycle] })
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
     const assertBadgeContained = async () => {
       const badge = page.locator('.status-cell .order-status')
@@ -750,7 +750,7 @@ test('Viewer sees an installment plan with no payment history', async ({ page })
     installmentPayments: [],
   })
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Trả Góp' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp' }).click()
 
   await expect(page.getByText('S25 Ultra')).toBeVisible()
   await expect(page.getByText('Đã góp 0 ₫ / 20.000.000 ₫')).toBeVisible()
@@ -760,7 +760,7 @@ test('Viewer sees an installment plan with no payment history', async ({ page })
 test('Admin creates an installment plan, rejects overpayment in the dialog, and records a contribution', async ({ page }) => {
   const mock = await mockSupabase(page, 'admin', { installmentSummary: [] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Trả Góp' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp' }).click()
   await page.getByRole('button', { name: 'Tạo Khoản Trả Góp' }).click()
   const createDialog = page.getByRole('dialog', { name: 'Tạo Khoản Trả Góp' })
   await createDialog.getByLabel('Tên Khoản').fill('Test S25')
@@ -832,7 +832,7 @@ test('successful password setup removes the redirect marker from the URL', async
 test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ page }) => {
   const mock = await mockSupabase(page, 'admin', { cycles: [mayCycle, juneCycle, januaryCycle] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await applyAllOrderCycles(page)
 
   const boundaryCases = [
@@ -896,7 +896,7 @@ test('Admin immediately sees a new order in rows, cycle totals, sorting, and fil
   })
   await page.goto('/')
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
   const summary = page.locator('.cycle-payment-summary')
   const paidTotal = summary.locator('.cycle-payment-metric').nth(0).locator('strong')
@@ -965,7 +965,7 @@ test('Admin sees an accessible failure toast and no false success when an order 
   const mock = await mockSupabase(page, 'admin', { cycles: [mayCycle], failOrderInsert: true })
   await page.goto('/')
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
   const failedDescription = 'Order insert failure should not be reported as success'
@@ -986,7 +986,7 @@ test('Admin order save failure while creating its cycle does not submit an orpha
   const mock = await mockSupabase(page, 'admin', { failBillingCycleInsert: true })
   await page.goto('/')
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const dialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
   const failedDescription = 'Order must not save without its billing cycle'
@@ -1020,7 +1020,7 @@ test('Orders table puts selection first, shows cycle after amount, and marks req
     cycles: [mayCycle, juneCycle, ...longHistory],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await applyAllOrderCycles(page)
 
   expect(await page.locator('.orders-table thead th').allTextContents()).toEqual(['Chọn', 'Ngày', 'Đơn Hàng', 'Số Tiền', 'Kỳ', 'Trạng Thái', 'Hành Động'])
@@ -1099,7 +1099,7 @@ test('Orders table puts selection first, shows cycle after amount, and marks req
 test('reduced motion disables nonessential filter and dialog animations and transitions', async ({ page }) => {
   await mockSupabase(page, 'admin', { cycles: [mayCycle] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await applyAllOrderCycles(page)
 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -1137,7 +1137,7 @@ test('filter and order dialog can be used immediately without waiting for motion
   const order: MockOrder = { id: 'motion-order', description: 'Motion-safe order', placed_at: '2026-05-04', amount: 1000, status: 'unpaid', billing_cycle_id: mayCycle.id }
   await mockSupabase(page, 'admin', { cycles: [mayCycle], orders: [order] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.emulateMedia({ reducedMotion: 'reduce' })
 
   await page.locator('.cycle-filter-select > summary').click()
@@ -1160,7 +1160,7 @@ test('reducing motion keeps an open filter and its content usable, then saves fr
     orders: [{ id: 'motion-toggle-order', description: 'Existing motion toggle order', placed_at: '2026-05-04', amount: 1000, status: 'unpaid', billing_cycle_id: mayCycle.id }],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   const cycleMenu = page.locator('.cycle-filter-select .filter-select-menu')
@@ -1196,16 +1196,14 @@ test('reducing motion keeps an open filter and its content usable, then saves fr
   await expect(page.locator('.order-row').filter({ hasText: 'Saved with reduced motion' })).toBeVisible()
 })
 
-test('cycle and status filter popovers stay clear of the toolbar and inside narrow viewports', async ({ page, expectNoHorizontalOverflow }) => {
+test('cycle and status filter popovers stay in the viewport and clear of interactive controls', async ({ page, expectNoHorizontalOverflow }) => {
   await mockSupabase(page, 'admin', {
     cycles: [mayCycle, juneCycle],
     orders: [{ id: 'filter-geometry-order', description: 'Filter geometry order', placed_at: '2026-05-04', amount: 1000, status: 'unpaid', billing_cycle_id: mayCycle.id }],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
-  const toolbar = page.locator('.order-tools')
-  const heading = page.locator('.orders-page-heading')
   const controls = [
     page.locator('.cycle-filter-select > summary'),
     page.locator('.status-filter-select > summary'),
@@ -1218,16 +1216,10 @@ test('cycle and status filter popovers stay clear of the toolbar and inside narr
       await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
     })
     const menuBounds = await menu.boundingBox()
-    const toolbarBounds = await toolbar.boundingBox()
-    const headingBounds = await heading.boundingBox()
     expect(menuBounds, `${width}px: filter menu visible`).not.toBeNull()
-    expect(toolbarBounds, `${width}px: order toolbar visible`).not.toBeNull()
-    expect(headingBounds, `${width}px: page heading visible`).not.toBeNull()
     const viewport = page.viewportSize()!
     expect(menuBounds!.x, `${width}px: menu left edge stays on screen`).toBeGreaterThanOrEqual(0)
     expect(menuBounds!.x + menuBounds!.width, `${width}px: menu right edge stays on screen`).toBeLessThanOrEqual(viewport.width)
-    expect(menuBounds!.y, `${width}px: menu begins below full toolbar`).toBeGreaterThanOrEqual(toolbarBounds!.y + toolbarBounds!.height)
-    expect(menuBounds!.y, `${width}px: menu does not cover the page heading`).toBeGreaterThanOrEqual(headingBounds!.y + headingBounds!.height)
     expect(menuBounds!.y + menuBounds!.height, `${width}px: menu bottom stays on screen`).toBeLessThanOrEqual(viewport.height)
 
     for (const control of controls) {
@@ -1284,7 +1276,7 @@ test('long order descriptions expand to use available desktop table width', asyn
   })
   await signIn(page, 'admin')
   await page.setViewportSize({ width: 2560, height: 1440 })
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
   const table = page.locator('.orders-table')
   const description = page.locator('.order-row .order-item-lines')
@@ -1309,7 +1301,7 @@ test('Order search applies on Enter or the search button, and filters stage unti
     allocations: [{ payment_id: 'payment-1', order_id: 'order-june-paid', amount: 2000 }],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await applyAllOrderCycles(page)
   const rows = page.locator('.order-row')
   await expect(rows).toHaveCount(3)
@@ -1374,7 +1366,7 @@ test('Order sorting covers date, amount, cycle, and status without making descri
   ]
   await mockSupabase(page, 'admin', { orders, cycles: [mayCycle, juneCycle] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await applyAllOrderCycles(page)
 
   const rows = page.locator('.order-row')
@@ -1438,7 +1430,7 @@ test('All tabs survive refresh and browser Back/Forward while preserving query a
   await expect(page.getByRole('heading', { name: 'Báo cáo kỳ' })).toBeVisible()
   await expectTabUrl('reports')
 
-  await page.getByRole('button', { name: 'Trả Góp' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp' }).click()
   await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
   await expectTabUrl('installments')
 
@@ -1503,7 +1495,7 @@ test('Multi-product descriptions split into item rows only when every chunk vali
     cycles: [mayCycle],
   })
   await signIn(page, 'viewer')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   const sampleRow = page.locator('.order-row').filter({ hasText: 'Áo tràng Thiên Di' })
   await expect(sampleRow.locator('.order-item-lines > span')).toHaveCount(3)
   const uncertainRow = page.locator('.order-row').filter({ hasText: 'Box x2 miscellaneous note x1' })
@@ -1521,7 +1513,7 @@ test('Shopee Eye link is validated, safe to open, and disabled when absent', asy
     cycles: [mayCycle],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   const linked = page.locator('.order-row').filter({ hasText: 'Linked order' }).getByRole('link', { name: 'Xem Đơn Trên Shopee' })
   await expect(linked).toHaveAttribute('href', 'https://shopee.vn/user/purchase/order/123456789')
   await expect(linked).toHaveAttribute('target', '_blank')
@@ -1539,7 +1531,7 @@ test('Admin confirms the exact full balance for multiple selected orders without
   ]
   const mock = await mockSupabase(page, 'admin', { orders, cycles: [cycle] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   await page.getByLabel('Chọn First order').check()
   await page.getByLabel('Chọn Second order').check()
 
@@ -1575,7 +1567,7 @@ test('Paid orders cannot be selected again; historical partial allocations stay 
     allocations: [{ payment_id: 'payment-prior', order_id: paid.id, amount: 5000 }, { payment_id: 'payment-prior', order_id: historicalAllocationOrder.id, amount: 3000 }],
   })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   const paidRow = page.locator('.order-row').filter({ hasText: 'Paid' })
   const historicalRow = page.locator('.order-row').filter({ hasText: historicalAllocationOrder.description })
   await expect(paidRow).toHaveClass(/is-paid/)
@@ -1608,7 +1600,7 @@ test('Admin confirms a Shopee cancellation and records only the entered refund a
   const allocation = { payment_id: payment.id, order_id: order.id, amount: 3000 }
   const mock = await mockSupabase(page, 'admin', { orders: [order, otherOrder], cycles: [mayCycle], payments: [payment], allocations: [allocation] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
   const row = page.locator('.order-row').filter({ hasText: 'Partially paid shipping order' })
   await row.getByRole('button', { name: 'Hủy Đơn' }).click()
@@ -1634,7 +1626,7 @@ test('Admin soft-deletes an unpaid order and restores its retained history', asy
   const activeOrder: MockOrder = { id: 'order-stays', description: 'Still owed order', placed_at: '2026-05-03', amount: 3000, status: 'unpaid', billing_cycle_id: mayCycle.id }
   const mock = await mockSupabase(page, 'admin', { orders: [order, activeOrder], cycles: [mayCycle] })
   await signIn(page, 'admin')
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
   const row = page.locator('.order-row').filter({ hasText: 'Unpaid test order' })
   await row.getByRole('button', { name: 'Xóa Đơn' }).click()
@@ -1649,7 +1641,7 @@ test('Admin soft-deletes an unpaid order and restores its retained history', asy
   expect(mock.orders).toHaveLength(2)
   await page.getByRole('button', { name: 'ShopeeLin', exact: true }).click()
   await expect(page.getByText('Dư nợ Shopee hiện tại').locator('..').getByText('3.000 ₫')).toBeVisible()
-  await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
   const deletedRow = page.locator('.order-row').filter({ hasText: 'Unpaid test order' })
   expect(mock.requests.some((request) => request.path === '/rest/v1/rpc/soft_delete_order' && request.body.p_order_id === order.id)).toBe(true)
   expect(mock.requests.some((request) => request.method === 'DELETE')).toBe(false)

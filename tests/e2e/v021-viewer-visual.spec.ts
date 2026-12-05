@@ -134,7 +134,7 @@ test('Viewer Installments passes WCAG 2.1 A/AA scans and exposes no write contro
   await mockSupabase(page, 'viewer', { installmentSummary: plans, cycles: [cycle] })
   await signIn(page, 'viewer')
   const violations: string[] = []
-  await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Trả Góp' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Tạo Khoản Trả Góp|Ghi Nhận Góp/ })).toHaveCount(0)
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -264,7 +264,7 @@ test('Admin overview and installment controls remain available after Viewer refr
   await signIn(page, 'admin')
   await expect(page.locator('.v020-debt-card')).toHaveCount(0)
   await expect(page.locator('.balance-card')).toBeVisible()
-  await page.getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  await page.locator('.sidebar').getByRole('button', { name: 'Trả Góp', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Tạo Khoản Trả Góp' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ghi Nhận Lần Góp' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()

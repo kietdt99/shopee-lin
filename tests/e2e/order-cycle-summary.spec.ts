@@ -30,7 +30,7 @@ for (const role of ['admin', 'viewer'] as const) {
     })
     await page.goto('/')
     await signIn(page, role)
-    await page.getByRole('button', { name: 'Đơn Hàng' }).click()
+    await page.locator('.sidebar').getByRole('button', { name: 'Đơn Hàng' }).click()
 
     const summary = page.locator('.cycle-payment-summary')
     const paidTotal = summary.locator('.cycle-payment-metric').nth(0)
