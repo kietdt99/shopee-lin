@@ -238,7 +238,5 @@ grant execute on function public.create_order_with_snapshot(date, text, bigint, 
 revoke all on function public.reopen_billing_cycle(uuid) from public, anon, authenticated;
 grant execute on function public.reopen_billing_cycle(uuid) to authenticated;
 
--- Orders must go through the Admin-only atomic RPC so cycle and order creation
--- cannot split across requests. Revoke every previously granted insert column.
-revoke insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url, item_snapshot)
-  on table public.orders from public, anon, authenticated;
+-- Keep the deployed Admin UI's direct order INSERT during Stage 1/2. Stage 3
+-- revokes it only after the RPC-based Add Order UI is deployed and verified.

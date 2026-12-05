@@ -4,10 +4,10 @@ This SQL is intentionally stored outside `supabase/migrations/`. Supabase CLI `d
 
 ## Required sequence
 
-1. **Stage 1 — additive database support:** apply the numbered snapshot, RPC, URL-ID, and idempotency migrations through `20261205120000_require_order_create_attestation_and_idempotency.sql`. These leave the legacy Admin direct writes and `update_order` available. Because the old UI does not send item details, pause Add Order use until Stage 2 if every new order must include a product snapshot.
+1. **Stage 1 — additive database support:** apply the numbered snapshot, RPC, URL-ID, and idempotency migrations through `20261205120000_require_order_create_attestation_and_idempotency.sql`. These leave the legacy Admin direct order and billing-cycle inserts plus `update_order` available. The legacy Add Order flow creates a billing cycle on demand before inserting the order; both required INSERT grants must remain until cutover. As a Stage 1 regression check, use a disposable/scratch project with the old UI to add a delivered order dated in a billing period that has no cycle yet; confirm the cycle and order are both created. Do not use production for this test. Because the old UI does not send item details, pause Add Order use during the brief Stage 1-to-Stage 2 window if every new order must include a product snapshot.
 2. **Stage 2 — frontend cutover:** deploy the frontend that creates orders through `create_order_with_snapshot` and edits through `update_order_for_delivery`. Verify the deployed frontend version. Confirm Add and Edit Order no longer call direct `billing_cycles`/`orders` insert or the legacy `update_order` RPC. Refresh old browser tabs before the cutover.
 3. **Brief write pause:** ask the Admin not to add/edit orders or cycles during the final permission change. Move this SQL into `supabase/migrations/` in a follow-up reviewed commit, then run `supabase db push` only after confirming no unrelated pending migrations will be applied.
-4. **Stage 3 — permission cutover:** apply the moved migration, verify authenticated direct INSERT and legacy `update_order`/create overloads are denied, and verify the new Admin RPCs remain callable. Refresh any open app tabs and resume writes.
+4. **Stage 3 — permission cutover:** apply the moved migration, verify authenticated direct INSERT on both `orders` and `billing_cycles` and legacy `update_order`/create overloads are denied, and verify the new Admin RPCs remain callable. Refresh any open app tabs and resume writes.
 
 ## Rollback
 

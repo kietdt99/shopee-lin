@@ -152,5 +152,5 @@ revoke all on function public.update_order_for_delivery(uuid, date, text, bigint
   from public, anon, authenticated;
 grant execute on function public.update_order_for_delivery(uuid, date, text, bigint, text, text)
   to authenticated;
-revoke insert (label, starts_on, ends_on) on table public.billing_cycles
-  from public, anon, authenticated;
+-- Keep the deployed Admin UI's direct cycle INSERT during Stage 1/2. Stage 3
+-- revokes it only after the RPC-based Add Order UI is deployed and verified.
