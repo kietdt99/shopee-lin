@@ -16,11 +16,10 @@ test('Viewer installment progress exposes accurate values and payment eligibilit
   await signIn(page, 'viewer')
 
   const progress = page.getByRole('progressbar', { name: 'Đã góp' })
-  await expect(progress).toHaveCount(4)
+  await expect(progress).toHaveCount(3)
   const expected = [
     ['S25 Ultra', '17', '3.599.000 ₫ / 21.599.000 ₫'],
     ['Laptop', '50', '4.000.000 ₫ / 8.000.000 ₫'],
-    ['Headphones', '100', '1.000.000 ₫ / 1.000.000 ₫'],
     ['Tablet', '0', '0 ₫ / 2.000.000 ₫'],
   ]
   for (const [name, value, text] of expected) {
@@ -32,12 +31,15 @@ test('Viewer installment progress exposes accurate values and payment eligibilit
     await expect(bar).toHaveAttribute('aria-valuetext', text)
   }
 
-  const paid = page.locator('.v020-debt-card').filter({ hasText: 'Headphones' })
-  await expect(paid.getByRole('button', { name: 'Thanh Toán' })).toHaveCount(0)
-  await expect(paid.getByText('Đã góp đủ.')).toBeVisible()
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Headphones' })).toHaveCount(0)
   const noQr = page.locator('.v020-debt-card').filter({ hasText: 'Tablet' })
   await expect(noQr.getByRole('button', { name: 'Thanh Toán' })).toHaveCount(0)
   await expect(noQr.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
+
+  await page.getByRole('navigation', { name: 'Điều hướng chính' }).getByRole('button', { name: 'Trả Góp', exact: true }).click()
+  const paidPlan = page.locator('.installment-block').filter({ hasText: 'Headphones' })
+  await expect(paidPlan).toBeVisible()
+  await expect(paidPlan.getByText('Đã góp đủ.')).toBeVisible()
 })
 
 test('Viewer overview has no clipping or overlap across the v0.2.1 viewport matrix', async ({ page, expectNoHorizontalOverflow }, testInfo) => {

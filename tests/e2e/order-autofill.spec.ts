@@ -267,7 +267,16 @@ test('retries an uncertain save after reload with the same UUID and rejects chan
 
   const openNewOrder = async () => {
     await page.goto('/')
-    if (!(await page.getByRole('button', { name: 'ShopeeLin', exact: true }).isVisible().catch(() => false))) await signIn(page, 'admin')
+    const appNavigation = page.getByRole('navigation', { name: 'Điều hướng' })
+    const localLoginShortcut = page.getByTestId('local-login-admin')
+    const emailField = page.getByLabel('Email')
+    await expect.poll(async () =>
+      await appNavigation.isVisible().catch(() => false)
+        || await localLoginShortcut.isVisible().catch(() => false)
+        || await emailField.isVisible().catch(() => false),
+    ).toBe(true)
+    if (!(await appNavigation.isVisible().catch(() => false))) await signIn(page, 'admin')
+    await expect(appNavigation).toBeVisible()
     await page.getByRole('button', { name: 'Đơn Hàng', exact: true }).click()
     await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
     return page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })

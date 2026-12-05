@@ -123,7 +123,7 @@ test('mint Shopee card and pink installment card are distinct while Admin balanc
   expect(viewerColors.featured.title).not.toBe(viewerColors.installment.title)
   expect(viewerColors.featured.actionBackground).not.toBe(viewerColors.installment.actionBackground)
   await expect(page.getByText('Admin chưa thiết lập QR cho khoản này.')).toBeVisible()
-  await expect(page.getByText('Đã góp đủ.')).toBeVisible()
+  await expect(page.locator('.v020-debt-card').filter({ hasText: 'Headphones' })).toHaveCount(0)
 
   const viewerTextColors = await page.evaluate(() => ({
     shopeeTitle: getComputedStyle(document.querySelector<HTMLElement>('.v020-debt-card--featured .v020-debt-card__title')!).color,

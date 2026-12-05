@@ -902,7 +902,7 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
           variant="featured"
           onAction={onPay}
         />
-        {plans.map((plan) => {
+        {plans.filter((plan) => plan.total_amount > plan.total_paid).map((plan) => {
           const remaining = Math.max(0, plan.total_amount - plan.total_paid)
           const qrState = installmentQrStates[plan.id] ?? { status: plan.payment_qr_image_path ? 'error' : 'missing', url: '' }
           const imageUrl = qrState.url
@@ -941,7 +941,7 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
           />
         })}
       </DebtSummaryGrid>
-      {plans.length === 0 && <section className="viewer-empty-installments"><p>Chưa có khoản trả góp nào.</p><button className="secondary-button" type="button" onClick={() => onNavigate('installments')}>Xem Trả Góp</button></section>}
+      {plans.every((plan) => plan.total_amount <= plan.total_paid) && <section className="viewer-empty-installments"><p>{plans.length === 0 ? 'Chưa có khoản trả góp nào.' : 'Không còn khoản trả góp cần thanh toán.'}</p><button className="secondary-button" type="button" onClick={() => onNavigate('installments')}>Xem Trả Góp</button></section>}
       <section className="section-card viewer-details-card">
         <div className="section-heading"><div><p className="overview-cycle-label">Kỳ Hiện Tại</p><h2>{cycleDisplay(currentCycle)}</h2></div></div>
       </section>
