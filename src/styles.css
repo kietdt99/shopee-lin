@@ -414,7 +414,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .viewer-sidebar { grid-template-rows: auto auto auto; gap: 9px; margin-bottom: 12px; padding: 10px; }
   .viewer-sidebar .brand-link { min-height: 34px; }
   .viewer-tabs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; overflow: visible; padding: 0; }
-  .viewer-tabs > .tab { width: 100%; min-height: 42px; }
+  .viewer-tabs > .tab { width: 100%; min-height: 44px; }
 }
 
 @media (max-width: 600px) {
@@ -425,7 +425,7 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   .viewer-sidebar .brand-mark { width: 30px; height: 30px; font-size: 1.05rem; }
   .viewer-account-control > summary { min-height: 42px; padding-block: 5px; }
   .viewer-account-control > summary > img { width: 30px; height: 30px; flex-basis: 30px; }
-  .viewer-tabs > .tab { min-height: 40px; }
+  .viewer-tabs > .tab { min-height: 44px; }
   .viewer-overview { gap: 10px; }
   .viewer-overview .v020-debt-summary-grid { gap: 10px; }
   .viewer-overview .v020-debt-card { gap: 10px; padding: 16px; border-radius: 20px; }
