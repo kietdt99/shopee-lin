@@ -1,0 +1,46 @@
+name: Production UI Smoke
+
+on:
+  schedule:
+    - cron: "5 3 * * *"
+      timezone: "Asia/Ho_Chi_Minh"
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy release]
+    types: [completed]
+
+concurrency:
+  group: production-ui-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'release/v'))
+    name: Read-only UI smoke with mocked data
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PROD_UI_BASE_URL: https://kietdt99.github.io/shopee-lin/
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:prod-smoke
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: production-ui-smoke-${{ github.run_id }}
+          path: test-results/prod-smoke
+          if-no-files-found: ignore
+          retention-days: 14
