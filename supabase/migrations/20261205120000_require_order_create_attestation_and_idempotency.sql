@@ -10,7 +10,7 @@ begin
   if not exists (select 1 from pg_constraint where conrelid = 'public.orders'::regclass and conname = 'orders_create_request_payload_valid') then
     alter table public.orders add constraint orders_create_request_payload_valid check (
       (request_idempotency_key is null and create_request_payload is null)
-      or (request_idempotency_key is not null and jsonb_typeof(create_request_payload) = 'object')
+      or (request_idempotency_key is not null and create_request_payload is not null and jsonb_typeof(create_request_payload) = 'object')
     );
   end if;
 end;
@@ -65,6 +65,7 @@ declare
   prior_cycle_count integer := 0;
   cycle_opening_balance bigint := 0;
   parsed_shopee_order_id text;
+  request_payload jsonb;
   cycle_row public.billing_cycles%rowtype;
   prior_cycle_row public.billing_cycles%rowtype;
   order_row public.orders%rowtype;
