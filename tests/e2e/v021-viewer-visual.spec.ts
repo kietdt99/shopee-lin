@@ -240,7 +240,6 @@ test('Viewer key path has visible keyboard focus in navigation order and 44px to
     const geometry = await page.evaluate(() => {
       const selectors = [
         '.viewer-tabs .tab',
-        '.viewer-details-actions button',
         '.viewer-overview .v020-debt-card--featured .v020-debt-card__action',
         '.viewer-overview .v020-debt-card--installment .v020-debt-card__action',
       ]

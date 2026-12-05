@@ -944,11 +944,6 @@ function Overview({ outstanding, plans, installmentQrStates, installmentQrNotes,
       {plans.length === 0 && <section className="viewer-empty-installments"><p>Chưa có khoản trả góp nào.</p><button className="secondary-button" type="button" onClick={() => onNavigate('installments')}>Xem Trả Góp</button></section>}
       <section className="section-card viewer-details-card">
         <div className="section-heading"><div><p className="overview-cycle-label">Kỳ Hiện Tại</p><h2>{cycleDisplay(currentCycle)}</h2></div></div>
-        <p>Thông tin chi tiết và lịch sử được giữ riêng theo từng mục.</p>
-        <div className="viewer-details-actions" aria-label="Xem chi tiết">
-          <button type="button" onClick={() => onNavigate('orders')}><Package size={17} aria-hidden="true" />Đơn Hàng</button>
-          <button type="button" onClick={() => onNavigate('installments')}><CreditCard size={17} aria-hidden="true" />Trả Góp</button>
-        </div>
       </section>
     </section>
   }

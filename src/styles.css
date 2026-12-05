@@ -90,11 +90,7 @@ textarea { width: 100%; min-height: 96px; border: 1px solid #d6d3d1; border-radi
 .viewer-empty-installments { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #e7e5e4; border-radius: 14px; background: #fff; }
 .viewer-empty-installments p { margin: 0; color: #716b67; }
 .viewer-details-card { border-color: #e7ddd7; border-left: 4px solid #ee4d2d; background: linear-gradient(135deg, #f7f1ed, #fff 72%); box-shadow: 0 10px 24px rgba(76, 44, 32, .055); }
-.viewer-details-card > p { margin: 12px 0 0; color: #625c58; font-size: .88rem; }
-.viewer-details-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-.viewer-details-actions button { display: inline-flex; min-width: 0; min-height: 44px; align-items: center; justify-content: center; gap: 7px; padding: 9px 10px; border: 1px solid #e7e5e4; border-radius: 11px; color: #4b4541; background: #fff; font: inherit; font-size: .86rem; font-weight: 700; }
-.viewer-details-actions button:hover, .viewer-details-actions button:focus-visible { border-color: #ffc5b5; background: #fff2ed; color: #b83218; }
-.viewer-details-actions button:focus-visible, .viewer-account-control summary:focus-visible { outline: 2px solid var(--shopee-orange); outline-offset: 2px; }
+.viewer-account-control summary:focus-visible { outline: 2px solid var(--shopee-orange); outline-offset: 2px; }
 .balance-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; border-radius: 24px; padding: 26px; color: #fff; background: radial-gradient(circle at 90% 15%, #ffad82, transparent 40%), linear-gradient(125deg, #f8663e, #ee4d2d); box-shadow: 0 14px 30px rgba(238, 77, 45, .2); }
 .balance-card p, .balance-card span { opacity: .88; margin-bottom: 0; }
 .balance-card strong { grid-column: 1; display: block; margin: 8px 0; font-size: clamp(2rem, 6vw, 3rem); }
@@ -466,9 +462,6 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
 }
 .app-shell-viewer .viewer-details-card {
   border-radius: 18px;
-}
-.app-shell-viewer .viewer-details-actions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .app-shell-viewer .orders-page-heading h2,
