@@ -1817,7 +1817,11 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         <button className="secondary-button compact" type="button" disabled={!pendingOrdersChecked} onClick={() => resolvePendingKey('order-not-found')}>Không thấy đơn, tạo yêu cầu mới</button>
       </div>
     </section>}
-    <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} /></label>
+    <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} readOnly={Boolean(order?.item_snapshot)} aria-describedby={order?.item_snapshot ? 'snapshot-backed-description-hint' : undefined} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} />{order?.item_snapshot && <span id="snapshot-backed-description-hint" className="hint">Mô tả được tạo từ chi tiết sản phẩm đã lưu nên chỉ xem để tránh lệch dữ liệu.</span>}</label>
+    {order?.item_snapshot && <section className="order-snapshot-readonly" aria-label="Chi tiết sản phẩm đã lưu, chỉ xem">
+      <h3>Chi tiết sản phẩm <span>(chỉ xem)</span></h3>
+      <OrderItemSnapshotList items={order.item_snapshot.items} />
+    </section>}
     <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng hiện chưa thể tự đọc dữ liệu đơn từ link. Có thể tải ảnh chi tiết để OCR gợi ý hoặc nhập thủ công.</span></label>
     {!order && <section className="order-screenshot-ocr" aria-label="Đọc ảnh chụp đơn hàng trên thiết bị"><details>
       <summary>Đọc ảnh chụp đơn hàng (tùy chọn)</summary>
