@@ -65,9 +65,16 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     if (!context) return { status: 'unreadable', note: '' }
 
     const tryDecode = (sourceX: number, sourceY: number, sourceWidth: number, sourceHeight: number) => {
-      canvas.width = Math.round(sourceWidth)
-      canvas.height = Math.round(sourceHeight)
-      context.drawImage(bitmap!, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height)
+      // Poster screenshots often place the QR away from the center of the full
+      // phone screen. Snap crop geometry to whole source pixels so QR modules
+      // are not blurred by fractional-pixel resampling.
+      const cropX = Math.round(sourceX)
+      const cropY = Math.round(sourceY)
+      const cropWidth = Math.round(sourceWidth)
+      const cropHeight = Math.round(sourceHeight)
+      canvas.width = cropWidth
+      canvas.height = cropHeight
+      context.drawImage(bitmap!, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height)
       const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
       const decoded = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' })
       return decoded ? parseQrTransferNote(decoded.data) : { status: 'unreadable', note: '' } as const
@@ -96,6 +103,21 @@ export async function decodeQrTransferNote(image: Blob): Promise<QrTransferNoteR
     const fittedResult = tryDecode(fittedX, fittedY, fittedSide, fittedSide)
     if (fittedResult.status === 'found' || fittedResult.status === 'ambiguous') return fittedResult
     qrWithoutNoteFound ||= fittedResult.status === 'missing'
+
+    // A phone screenshot of a VietQR poster can include browser/banking chrome
+    // above and below the card. The square QR in the supplied poster sits near
+    // 43% of the portrait height and is about 63% of the image width. Try that
+    // measured poster crop (mirrored on landscape captures) before the broader
+    // centered fallback scans; only the QR payload is decoded.
+    const posterSide = Math.min(bitmap.width, bitmap.height) * 0.63
+    const isPortrait = bitmap.height > bitmap.width
+    const posterCenterX = isPortrait ? 0.5 : 0.427
+    const posterCenterY = isPortrait ? 0.427 : 0.5
+    const posterX = Math.max(0, Math.min(bitmap.width - posterSide, bitmap.width * posterCenterX - posterSide / 2))
+    const posterY = Math.max(0, Math.min(bitmap.height - posterSide, bitmap.height * posterCenterY - posterSide / 2))
+    const posterResult = tryDecode(posterX, posterY, posterSide, posterSide)
+    if (posterResult.status === 'found' || posterResult.status === 'ambiguous') return posterResult
+    qrWithoutNoteFound ||= posterResult.status === 'missing'
 
     for (const ratio of [0.9, 0.8, 0.75, 0.7, 0.65]) {
       const side = Math.min(bitmap.width, bitmap.height) * ratio
