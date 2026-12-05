@@ -194,7 +194,7 @@ export default function App() {
   const [allocations, setAllocations] = useState<OrderPaymentAllocation[]>([])
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([])
   const [closings, setClosings] = useState<any[]>([])
-  const [reportCycle, setReportCycle] = useState('')
+  const [dataLoadedAt, setDataLoadedAt] = useState<Date | null>(null)
   const [installmentPayments, setInstallmentPayments] = useState<any[]>([])
   const [accounts, setAccounts] = useState<Profile[]>([])
 
@@ -324,6 +324,7 @@ export default function App() {
     setClosings(closingResult.data ?? [])
     setMessage('')
     setLoading(false)
+    setDataLoadedAt(new Date())
   }
 
   const refreshInstallmentQrUrl = async (planId: string) => {
@@ -483,7 +484,7 @@ export default function App() {
         setCycles((current) => current.some((item) => item.id === cycle.id) ? current.map((item) => item.id === cycle.id ? { ...item, ...cycle } : item) : [cycle, ...current].sort((left, right) => right.starts_on.localeCompare(left.starts_on)))
       }} />}
         {displayTab === 'installments' && <InstallmentsPanel plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} isAdmin={isAdmin} onRefreshPlanQr={refreshInstallmentQrUrl} onUpdated={loadData} />}
-        {isAdmin && tab === 'reports' && <ReportsPanel orders={orders} payments={payments} plans={plans} cycles={cycles} ledgerEntries={ledgerEntries} closings={closings} selected={reportCycle} onSelect={setReportCycle} onUpdated={loadData} isAdmin={isAdmin} />}
+        {isAdmin && tab === 'reports' && <ReportsPanel orders={orders} allocations={allocations} plans={plans} cycles={cycles} outstanding={outstanding} dataLoadedAt={dataLoadedAt} onUpdated={loadData} />}
         {tab === 'accounts' && isAdmin && <AccountsPanel accounts={accounts} />}
         {tab === 'payment-settings' && isAdmin && <PaymentSettingsPanel settings={paymentSettings} currentImageUrl={paymentQrUrl} plans={plans} installmentQrStates={installmentQrStates} installmentQrNotes={installmentQrNotes} onRefreshPlanQr={refreshInstallmentQrUrl} onSaved={loadData} />}
       </div>
@@ -2219,25 +2220,118 @@ function supportsQrFileSharing() {
   }
 }
 
-function ReportsPanel({orders,payments,plans,cycles,ledgerEntries,closings,selected,onSelect,onUpdated,isAdmin}:{orders:Order[];payments:Payment[];plans:InstallmentPlan[];cycles:any[];ledgerEntries:any[];closings:any[];selected:string;onSelect:(v:string)=>void;onUpdated:()=>Promise<void>;isAdmin:boolean}){
+function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,onUpdated}:{orders:Order[];allocations:OrderPaymentAllocation[];plans:InstallmentPlan[];cycles:any[];outstanding:number;dataLoadedAt:Date|null;onUpdated:()=>Promise<void>}){
+  const [showSendConfirmation, setShowSendConfirmation] = useState(false)
   const [notice, setNotice] = useState('')
-  const cycle=cycles.find(c=>c.id===selected)??cycles[0]
-  const cycleOrders=cycle?orders.filter(o=>o.billing_cycle_id===cycle.id):[]
-  const purchases=cycleOrders.filter(o=>o.status!=='cancelled'&&!o.deleted_at).reduce((s,o)=>s+o.amount,0)
-  const paid=payments.filter(p=>cycle&&p.paid_at>=cycle.starts_on&&p.paid_at<=cycle.ends_on).reduce((s,p)=>s+p.amount,0)
-  const adjustments=ledgerEntries.filter(e=>e.billing_cycle_id===cycle?.id).reduce((s,e)=>s+e.amount,0)
-  const opening=cycle?.opening_balance??0
-  const snapshot=closings.find(c=>c.billing_cycle_id===cycle?.id&&c.is_current!==false)
-  const ending=snapshot?.closing_balance??(opening+purchases-paid+adjustments)
-  const exportCsv=()=>{
-    const rows=[['Loại','Ngày','Nội dung','Số tiền (VND)','Trạng thái'],...cycleOrders.map(o=>['Đơn hàng',o.placed_at,o.description,String(o.amount),o.deleted_at?'Đã Xóa':o.status==='paid'?'Đã Thanh Toán':o.status==='cancelled'?'Đã Hủy':'Chưa Thanh Toán']),...payments.filter(p=>cycle&&p.paid_at>=cycle.starts_on&&p.paid_at<=cycle.ends_on).map(p=>['Thanh toán',p.paid_at,p.note??'',String(p.amount),'Đã nhận']),...ledgerEntries.filter(e=>e.billing_cycle_id===cycle?.id).map(e=>['Điều chỉnh',e.entry_date,e.description,String(e.amount),e.kind])]
-    const excelEscape=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-    const xml=`<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Bao cao ${cycle?.label??''}"><Table>${rows.map(row=>`<Row>${row.map((cell,index)=>`<Cell><Data ss:Type="${index===3&&/^[-0-9]+$/.test(cell)?'Number':'String'}">${excelEscape(cell)}</Data></Cell>`).join('')}</Row>`).join('')}</Table></Worksheet></Workbook>`
-    const blob=new Blob([xml],{type:'application/vnd.ms-excel;charset=utf-8'});const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=`bao-cao-${cycle?.label??'ky'}.xls`;link.click();URL.revokeObjectURL(link.href)
+  const outstandingCycles = cycles
+    .map((cycle) => ({
+      cycle,
+      amount: summarizeOrderPaymentsByCycle(orders, allocations, [cycle.id]).unpaidAmount,
+    }))
+    .filter(({ amount }) => amount > 0)
+    .sort((left, right) => right.cycle.starts_on.localeCompare(left.cycle.starts_on))
+  const activePlans = plans.filter((plan) => plan.total_amount > plan.total_paid)
+  const reportTimestamp = dataLoadedAt ? new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(dataLoadedAt) : 'chưa tải được số liệu'
+  const appLink = new URL(window.location.href)
+  appLink.searchParams.set('tab', 'installments')
+
+  const toggleClose = async (cycle: { id: string; status: string }) => {
+    if (!supabase) return
+    const { error } = await supabase.rpc(cycle.status === 'closed' ? 'reopen_billing_cycle' : 'close_billing_cycle', { p_cycle_id: cycle.id })
+    if (error) {
+      setNotice('Không thể khóa hoặc mở khóa kỳ sổ. Hãy kiểm tra trạng thái kỳ rồi thử lại.')
+      return
+    }
+    await onUpdated()
   }
-  const pdf=()=>window.print()
-  const toggleClose=async()=>{if(!supabase||!cycle)return;const {error}=await supabase.rpc(cycle.status==='closed'?'reopen_billing_cycle':'close_billing_cycle',{p_cycle_id:cycle.id});if(error)setNotice('Không thể khóa hoặc mở khóa kỳ sổ. Hãy kiểm tra trạng thái kỳ rồi thử lại.');else await onUpdated()}
-  return <><section className="content-stack report-panel"><div className="page-heading"><div><p className="eyebrow">Đối soát</p><h2>Báo cáo kỳ</h2></div><div className="report-actions"><button className="secondary-button" onClick={exportCsv}>Xuất Excel</button><button className="secondary-button" onClick={pdf}>Lưu PDF</button></div></div>{cycles.length===0?<section className="list-card empty-state">Chưa có kỳ sổ nào.</section>:<><label>Kỳ sổ<select value={cycle?.id??''} onChange={e=>onSelect(e.target.value)}>{cycles.map(c=><option key={c.id} value={c.id}>{cycleDisplay(c)} · {c.status==='closed'?'Đã khóa':'Đang mở'}</option>)}</select></label><section className="metric-grid"><article className="metric"><span>Dư đầu kỳ</span><strong>{formatVnd(opening)}</strong></article><article className="metric"><span>Đơn phát sinh</span><strong>{formatVnd(purchases)}</strong></article><article className="metric"><span>Đã thanh toán trong kỳ</span><strong>{formatVnd(paid)}</strong></article><article className="metric"><span>Còn lại theo kỳ</span><strong>{formatVnd(ending)}</strong></article></section><section className="list-card report-orders">{cycleOrders.length?cycleOrders.map(o=><div className={`report-line ${o.deleted_at?'is-deleted':''}`} key={o.id}><span>{formatDate(o.placed_at)} · {o.description}{o.deleted_at?' · Đã Xóa':''}</span><strong>{formatVnd(o.amount)}</strong></div>):<p className="empty-state">Kỳ này chưa có đơn hàng.</p>}{isAdmin&&<button className="primary-button compact" onClick={()=>void toggleClose()}>{cycle.status==='closed'?'Mở khóa kỳ':'Khóa sổ kỳ này'}</button>}{cycle.status==='closed'&&<p className="hint">Kỳ đã khóa. Báo cáo đọc số dư đã lưu tại thời điểm khóa.</p>}</section></>}</section>{notice&&<NoticeDialog message={notice} onClose={()=>setNotice('')}/>}</>
+
+  const confirmSend = () => {
+    setShowSendConfirmation(false)
+    setNotice('Chức năng gửi email chưa được cấu hình. Đây chỉ là bản xem trước; không có email nào được gửi.')
+  }
+
+  return <>
+    <section className="content-stack new-report-page">
+      <div className="page-heading"><div><p className="eyebrow">Admin · New Report</p><h2>Báo Cáo</h2></div></div>
+      <section className="new-report-shell" aria-label="Bản xem trước email báo cáo">
+        <div className="new-report-meta">
+          <div><span>Người nhận</span><strong>Admin · Bé Lin</strong></div>
+          <div><span>Nội dung email</span><strong>Bản xem trước chính xác</strong></div>
+        </div>
+        <article className="new-report-email">
+          <h3>ShopeeLin · Báo cáo dư nợ</h3>
+          <p className="new-report-timestamp">Số liệu đã tải lúc {reportTimestamp}</p>
+
+          <section className="new-report-shopee" aria-labelledby="report-shopee-heading">
+            <span id="report-shopee-heading">Tổng dư nợ Shopee chưa thanh toán</span>
+            <strong>{formatVnd(outstanding)}</strong>
+          </section>
+
+          <section className="new-report-section" aria-labelledby="report-cycles-heading">
+            <h4 id="report-cycles-heading">Các kỳ Shopee còn dư nợ</h4>
+            {outstandingCycles.length > 0 ? <ul className="new-report-cycle-list">
+              {outstandingCycles.map(({ cycle, amount }) => <li key={cycle.id}>
+                <span>{cycleDisplay(cycle)}</span><strong>{formatVnd(amount)}</strong>
+              </li>)}
+            </ul> : <p className="new-report-empty">Hiện không còn kỳ Shopee nào có dư nợ.</p>}
+          </section>
+
+          <section className="new-report-section new-report-installments" aria-labelledby="report-installments-heading">
+            <h4 id="report-installments-heading">Các khoản trả góp còn dư nợ</h4>
+            {activePlans.length > 0 ? <div className="new-report-plan-list">
+              {activePlans.map((plan) => {
+                const remaining = Math.max(0, plan.total_amount - plan.total_paid)
+                const progress = plan.total_amount > 0
+                  ? Math.min(100, Math.round((plan.total_paid / plan.total_amount) * 100))
+                  : 0
+                return <article className="new-report-plan" key={plan.id}>
+                  <strong className="new-report-plan-name">{plan.name}</strong>
+                  <div className="new-report-plan-summary">
+                    <span>Tổng góp: {formatVnd(plan.total_amount)}</span>
+                    <span>Đã góp: {formatVnd(plan.total_paid)}</span>
+                    <strong>Còn lại: {formatVnd(remaining)}</strong>
+                  </div>
+                  <div className="new-report-progress" role="progressbar" aria-label={`Đã góp ${plan.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                    <span style={{ width: `${progress}%` }} />
+                  </div>
+                </article>
+              })}
+            </div> : <p className="new-report-empty">Hiện không còn khoản trả góp nào có dư nợ.</p>}
+          </section>
+
+          <a className="new-report-app-link" href={appLink.toString()} target="_blank" rel="noreferrer">Mở ShopeeLin để xem chi tiết</a>
+        </article>
+        <div className="new-report-actions">
+          <button className="primary-button" type="button" onClick={() => setShowSendConfirmation(true)}>Gửi Báo Cáo</button>
+          <p>Chức năng gửi email chưa được cấu hình. Bấm nút để xem bước xác nhận; email sẽ không được gửi.</p>
+        </div>
+      </section>
+      {cycles.length > 0 && <details className="new-report-cycle-management">
+        <summary>Quản lý kỳ sổ</summary>
+        <ul>
+          {cycles.map((cycle) => <li key={cycle.id}>
+            <span>{cycleDisplay(cycle)} · {cycle.status === 'closed' ? 'Đã khóa' : 'Đang mở'}</span>
+            <button className="secondary-button" type="button" onClick={() => void toggleClose(cycle)}>{cycle.status === 'closed' ? 'Mở khóa' : 'Khóa kỳ'}</button>
+          </li>)}
+        </ul>
+      </details>}
+    </section>
+    {showSendConfirmation && <Dialog title="Xác nhận gửi báo cáo" onClose={() => setShowSendConfirmation(false)}>
+      <div className="form-stack new-report-confirmation">
+        <p>Báo cáo sẽ được gửi đến Admin và Bé Lin.</p>
+        <p className="new-report-send-blocked" role="status">Gửi email chưa được cấu hình. Xác nhận bên dưới chỉ đóng hộp thoại; không có email nào được gửi.</p>
+        <div className="dialog-actions">
+          <button className="secondary-button" type="button" onClick={() => setShowSendConfirmation(false)}>Hủy</button>
+          <button className="primary-button" type="button" onClick={confirmSend}>Xác nhận</button>
+        </div>
+      </div>
+    </Dialog>}
+    {notice && <NoticeDialog message={notice} onClose={() => setNotice('')} />}
+  </>
 }
 
 function PaymentCard({ imageUrl, note, transferAmount, transferContent, title = 'Thanh toán', onClose }: { imageUrl: string; note: string; transferAmount?: number; transferContent?: string; title?: string; onClose: () => void }) {

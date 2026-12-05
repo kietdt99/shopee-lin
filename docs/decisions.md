@@ -209,6 +209,10 @@ Use **Ngày Giao** for the Admin Add Order date field as requested, and keep Add
 
 **Source:** Customer requested the Admin Reports tab to preview the email content and a send-confirmation popup; customer also asked for a designer mockup before development. A static desktop/mobile concept is available for review and is not application behavior; all displayed data is illustrative, and no email has been sent. Wait for customer review of that mockup before changing the Admin Reports page, removing Excel/PDF controls, or implementing email delivery. Provider selection, recipient addresses, authorization/privacy and send/error semantics remain separate technical decisions before real mail delivery.
 
+## 2026-12-05 — New Report UI approval
+
+**Source:** Customer reviewed the revised desktop/mobile New Report concept and approved UI development. Replace the Admin Reports content with a live-data email preview: show the existing Shopee outstanding total and outstanding amount per cycle, newest cycle first; show installment plans that still have a balance with total/paid/remaining and a progress bar; label the data refresh time; link to ShopeeLin instead of including a QR. Keep the separate Admin Reports tab and remove Excel/PDF export controls. Preserve cycle close/reopen access in a collapsed utility section. The “Gửi Báo Cáo” confirmation is UI only: until a provider, sender/domain, recipient source, server authorization, duplicate-send/error handling, and send-log retention are reviewed and implemented, confirmation must clearly say no email will be sent. This approval does not authorize a live send, provider integration, or email transmission.
+
 ## 2026-12-03 — v0.2.0 release authorization
 
 The customer authorized the v0.2.0 production release and explicitly said not to wait for another confirmation during this release. This authorizes deployment when release gates pass; it does not waive migration safety, QA, security verification, or production smoke requirements.
