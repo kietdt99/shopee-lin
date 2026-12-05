@@ -201,6 +201,14 @@ Use **Ngày Giao** for the Admin Add Order date field as requested, and keep Add
 
 **Source:** Customer direction, approved by PM for v0.2.1: Viewer does not use Reports; preserve Admin Reports. Remove Reports from Viewer navigation and Overview detail links. A Viewer who enters `?tab=reports` directly, refreshes on that URL, or reaches it through browser history is routed to Orders and the URL is normalized to the Orders tab. Admin Report access and behavior remain unchanged. Keep billing-cycle context reachable through the existing Orders cycle filter/date range and per-plan contribution history through Installments; do not add a replacement Viewer report summary in this scope.
 
+## 2026-12-05 — Direct Viewer navigation and Sen Vườn identity
+
+**Source:** Customer's explicit correction and selected logo sample. Remove the “Xem chi tiết” dropdown/disclosure; show Orders and Trả Góp as direct Viewer navigation items. Preserve Overview, allowed-tab URL/history behavior, and the Viewer Reports redirect. Use the selected Sen Vườn lotus mark as the ShopeeLin identity, set the document/tab title to “ShopeeLin”, and provide a simplified favicon that remains recognizable at 16 px. This approves the selected logo direction and app title; it does not by itself approve a full app-wide palette replacement.
+
+## 2026-12-05 — New Report design review gate
+
+**Source:** Customer requested the Admin Reports tab to preview the email content and a send-confirmation popup; customer also asked for a designer mockup before development. A static desktop/mobile concept is available for review and is not application behavior; all displayed data is illustrative, and no email has been sent. Wait for customer review of that mockup before changing the Admin Reports page, removing Excel/PDF controls, or implementing email delivery. Provider selection, recipient addresses, authorization/privacy and send/error semantics remain separate technical decisions before real mail delivery.
+
 ## 2026-12-03 — v0.2.0 release authorization
 
 The customer authorized the v0.2.0 production release and explicitly said not to wait for another confirmation during this release. This authorizes deployment when release gates pass; it does not waive migration safety, QA, security verification, or production smoke requirements.
