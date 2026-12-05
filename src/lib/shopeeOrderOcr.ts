@@ -65,7 +65,7 @@ function findDeliveryDate(lines: string[]) {
     if (!isDeliveredAnchor(lines[index])) continue
     const adjacent = [lines[index]]
     for (const neighbor of [lines[index + 1] ?? '', lines[index - 1] ?? '']) {
-      if (/^\s*(?:\d{1,2}:\d{2}\s+)?(?:ngay\s*[:：]?\s*)?\d{1,2}[./-]\d{1,2}[./-]\d{4}\s*$/iu.test(normalizeLabel(neighbor))) adjacent.push(neighbor)
+      if (/^\s*(?:\d{1,2}:\d{2}\s+)?(?:ngay\s*[:：]?\s*)?\d{1,2}[./-]\d{1,2}[./-]\d{4}(?:\s+\d{1,2}:\d{2})?\s*$/iu.test(normalizeLabel(neighbor))) adjacent.push(neighbor)
     }
     for (const line of adjacent) {
       for (const date of dateValues(line)) candidates.add(date)
@@ -150,7 +150,8 @@ function parseItems(lines: string[]) {
   ]
   const isIgnoredProductLine = (line: string) => {
     const normalized = normalizeLabel(line).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
-    return ignoredLinePrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix} `))
+    return normalized === 'shopee'
+      || ignoredLinePrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix} `))
       || deliveredLabels.some((label) => normalized.includes(label))
       || /^\d{1,2}[./-]\d{1,2}[./-]\d{4}$/u.test(normalized)
       || /^https?:\/\//iu.test(line)

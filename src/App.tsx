@@ -1701,7 +1701,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         ...(imageUrl ? { image_url: imageUrl } : {}),
       }
     })
-    if (itemDrafts.length === 0 || itemDrafts.some((item) => !item.name.trim() || !/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(Number(item.quantity)))) return setError('Mỗi đơn hàng cần ít nhất một sản phẩm có tên và số lượng nguyên dương.')
+    if (!order && (itemDrafts.length === 0 || itemDrafts.some((item) => !item.name.trim() || !/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(Number(item.quantity))))) return setError('Mỗi đơn hàng cần ít nhất một sản phẩm có tên và số lượng nguyên dương.')
     if (itemDrafts.some((item) => item.image_url?.trim() && !safeShopeeProductImageUrl(item.image_url))) return setError('Link ảnh chỉ hỗ trợ HTTPS từ down-vn.img.susercontent.com.')
     const enteredShopeeOrderUrl = shopeeOrderUrl.trim()
     const normalizedShopeeOrderUrl = validShopeeOrderUrl(enteredShopeeOrderUrl)
@@ -1741,7 +1741,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     }
     if (!idempotencyState || idempotencyState.payloadFingerprint !== payloadFingerprint) {
       idempotencyKeyRef.current = {
-        key: idempotencyState?.key ?? createOrderIdempotencyKey(),
+        key: idempotencyState?.payloadFingerprint === null ? idempotencyState.key : createOrderIdempotencyKey(),
         payloadFingerprint,
       }
     }
