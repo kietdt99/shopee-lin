@@ -35,20 +35,174 @@ create table public.billing_cycles (
   check (ends_on >= starts_on)
 );
 
+-- Parse only the currently accepted Shopee order URL path. This extracts an
+-- order ID; it does not verify the order with Shopee or any official API.
+create or replace function public.shopee_order_id_from_url(p_url text)
+returns text
+language sql
+immutable
+parallel safe
+set search_path = pg_catalog
+as $$
+  select substring(p_url from '^https://(?:www[.])?shopee[.]vn/user/purchase/order/([0-9]+)/?(?:[?#].*)?$')
+$$;
+
+-- Store only a canonical Shopee order identity. Query strings and fragments
+-- are dropped because they can carry tracking or session-like data.
+create or replace function public.normalize_shopee_order_url()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  parsed_order_id text;
+begin
+  if new.shopee_order_url is null then
+    return new;
+  end if;
+
+  parsed_order_id := public.shopee_order_id_from_url(new.shopee_order_url);
+  if parsed_order_id is null then
+    raise exception 'Shopee order URL is invalid';
+  end if;
+
+  new.shopee_order_url := 'https://shopee.vn/user/purchase/order/' || parsed_order_id;
+  return new;
+end;
+$$;
+
+-- Structured Shopee item data is a non-financial snapshot. Keep the order's
+-- amount as the only value used by debt, allocation, and cycle calculations.
+create or replace function public.is_valid_order_item_snapshot(p_snapshot jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = pg_catalog
+as $$
+declare
+  item_value jsonb;
+  name_value text;
+  variant_value text;
+  schema_version text;
+  quantity_text text;
+  quantity_value bigint;
+  image_url_value text;
+begin
+  if p_snapshot is null or jsonb_typeof(p_snapshot) <> 'object'
+     or (select count(*) from jsonb_object_keys(p_snapshot)) <> 2
+     or not (p_snapshot ? 'schemaVersion')
+     or not (p_snapshot ? 'items') then
+    return false;
+  end if;
+
+  if jsonb_typeof(p_snapshot -> 'schemaVersion') <> 'number'
+     or (p_snapshot ->> 'schemaVersion') not in ('1', '2')
+     or jsonb_typeof(p_snapshot -> 'items') <> 'array'
+     or jsonb_array_length(p_snapshot -> 'items') = 0 then
+    return false;
+  end if;
+  schema_version := p_snapshot ->> 'schemaVersion';
+
+  for item_value in
+    select entry.value from jsonb_array_elements(p_snapshot -> 'items') as entry(value)
+  loop
+    if jsonb_typeof(item_value) <> 'object'
+       or not (item_value ? 'name')
+       or not (item_value ? 'variant')
+       or not (item_value ? 'quantity')
+       or jsonb_typeof(item_value -> 'name') <> 'string'
+       or jsonb_typeof(item_value -> 'variant') not in ('string', 'null')
+       or jsonb_typeof(item_value -> 'quantity') <> 'number' then
+      return false;
+    end if;
+
+    if schema_version = '1' then
+      if (select count(*) from jsonb_object_keys(item_value)) <> 3 then
+        return false;
+      end if;
+    else
+      if (select count(*) from jsonb_object_keys(item_value)) = 4
+         and not (item_value ? 'image_url') then
+        return false;
+      end if;
+      if (select count(*) from jsonb_object_keys(item_value)) not in (3, 4) then
+        return false;
+      end if;
+      if item_value ? 'image_url' then
+        if jsonb_typeof(item_value -> 'image_url') <> 'string' then
+          return false;
+        end if;
+        image_url_value := item_value ->> 'image_url';
+        -- Keep this exact host allowlist aligned with the ordered migration.
+        if image_url_value !~ '^https://down-vn[.]img[.]susercontent[.]com/[^/?#[:space:]]+(/[^?#[:space:]]*)?$' then
+          return false;
+        end if;
+      end if;
+    end if;
+
+    name_value := item_value ->> 'name';
+    if name_value = '' or name_value <> btrim(name_value) then
+      return false;
+    end if;
+    if jsonb_typeof(item_value -> 'variant') = 'string' then
+      variant_value := item_value ->> 'variant';
+      if variant_value = '' or variant_value <> btrim(variant_value) then
+        return false;
+      end if;
+    end if;
+
+    -- Accept positive JSON integer tokens only; reject decimals and exponents.
+    quantity_text := item_value ->> 'quantity';
+    if quantity_text !~ '^[1-9][0-9]*$' or char_length(quantity_text) > 10 then
+      return false;
+    end if;
+    quantity_value := quantity_text::bigint;
+    if quantity_value > 2147483647 then
+      return false;
+    end if;
+  end loop;
+
+  return true;
+end;
+$$;
+
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
   billing_cycle_id uuid not null references public.billing_cycles(id) on delete restrict,
   placed_at date not null,
   description text not null constraint orders_description_nonempty check (btrim(description) <> ''),
   amount bigint not null check (amount > 0),
+  item_snapshot jsonb,
   status public.order_status not null default 'unpaid',
   shopee_order_url text,
+  request_idempotency_key uuid,
+  create_request_payload jsonb,
+  shopee_order_id text generated always as (public.shopee_order_id_from_url(shopee_order_url)) stored,
   deleted_at timestamptz,
   deleted_by uuid references auth.users(id),
   notes text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint orders_item_snapshot_valid check (
+    item_snapshot is null or public.is_valid_order_item_snapshot(item_snapshot)
+  ),
+  constraint orders_shopee_order_url_shape check (
+    shopee_order_url is null or shopee_order_id is not null
+  ),
+  constraint orders_create_request_payload_valid check (
+    (request_idempotency_key is null and create_request_payload is null)
+    or (request_idempotency_key is not null and jsonb_typeof(create_request_payload) = 'object')
+  )
 );
+
+create trigger normalize_shopee_order_url_before_write
+  before insert or update of shopee_order_url on public.orders
+  for each row execute function public.normalize_shopee_order_url();
+create unique index orders_shopee_order_id_unique
+  on public.orders (shopee_order_id) where shopee_order_id is not null;
+create unique index orders_request_idempotency_key_unique
+  on public.orders (request_idempotency_key) where request_idempotency_key is not null;
 
 create table public.payments (
   id uuid primary key default gen_random_uuid(),
@@ -253,6 +407,9 @@ begin
      or p_description is null or btrim(p_description) = '' or p_amount is null or p_amount <= 0 then
     raise exception 'Order date, description, amount, and billing cycle are required';
   end if;
+  if p_shopee_order_url is not null and public.shopee_order_id_from_url(p_shopee_order_url) is null then
+    raise exception 'Shopee order URL is invalid';
+  end if;
 
   perform pg_advisory_xact_lock(183674, 1);
   select billing_cycle_id into original_cycle_id from public.orders where id = p_order_id;
@@ -296,6 +453,343 @@ begin
   where id = p_order_id;
 end;
 $$;
+
+-- Create the cycle and its order atomically. A newly created cycle carries
+-- forward the immediately prior closed cycle's current closing snapshot.
+create or replace function public.create_order_with_snapshot(
+  p_delivery_date date,
+  p_description text,
+  p_amount bigint,
+  p_delivery_confirmed boolean,
+  p_idempotency_key uuid,
+  p_shopee_order_url text default null,
+  p_item_snapshot jsonb default null
+)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+  cycle_anchor date;
+  cycle_start date;
+  cycle_end date;
+  cycle_label text;
+  covering_cycle_count integer := 0;
+  prior_cycle_count integer := 0;
+  cycle_opening_balance bigint := 0;
+  parsed_shopee_order_id text;
+  cycle_row public.billing_cycles%rowtype;
+  prior_cycle_row public.billing_cycles%rowtype;
+  order_row public.orders%rowtype;
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Only an authenticated admin can create an order';
+  end if;
+  if p_delivery_confirmed is distinct from true then
+    raise exception 'Admin must confirm the order was delivered before saving';
+  end if;
+  if p_idempotency_key is null then
+    raise exception 'An order idempotency key is required';
+  end if;
+  if p_delivery_date is null or p_description is null or btrim(p_description) = ''
+     or p_amount is null or p_amount <= 0 then
+    raise exception 'Delivery date, description, and positive amount are required';
+  end if;
+  if p_item_snapshot is not null and not public.is_valid_order_item_snapshot(p_item_snapshot) then
+    raise exception 'Order item snapshot is invalid';
+  end if;
+  if p_shopee_order_url is not null then
+    parsed_shopee_order_id := public.shopee_order_id_from_url(p_shopee_order_url);
+    if parsed_shopee_order_id is null then
+      raise exception 'Shopee order URL is invalid';
+    end if;
+  end if;
+
+  request_payload := jsonb_build_object('delivery_date', p_delivery_date,
+    'description', btrim(p_description), 'amount', p_amount,
+    'shopee_order_id', parsed_shopee_order_id, 'item_snapshot', p_item_snapshot);
+
+  -- Serialize retries and order/cycle writes together. A request key protects
+  -- retries even when no Shopee URL is supplied.
+  perform pg_advisory_xact_lock(183674, 1);
+  select * into order_row from public.orders
+  where request_idempotency_key = p_idempotency_key;
+  if found then
+    if order_row.placed_at is distinct from p_delivery_date
+       or order_row.description is distinct from btrim(p_description)
+       or order_row.amount is distinct from p_amount
+       or order_row.shopee_order_id is distinct from parsed_shopee_order_id
+       or order_row.create_request_payload is distinct from request_payload then
+      raise exception using errcode = '23505',
+        message = 'Idempotency key was already used with a different order payload';
+    end if;
+    select * into cycle_row from public.billing_cycles where id = order_row.billing_cycle_id;
+    if not found then raise exception 'Saved order billing cycle could not be found'; end if;
+    return jsonb_build_object(
+      'result', 'idempotent_replay',
+      'order', to_jsonb(order_row),
+      'cycle', to_jsonb(cycle_row)
+    );
+  end if;
+
+  -- A distinct request key must not create a second order for the same
+  -- path-derived Shopee identity. This does not verify or fetch Shopee data.
+  if parsed_shopee_order_id is not null then
+    select * into order_row from public.orders
+    where shopee_order_id = parsed_shopee_order_id
+    order by created_at, id
+    limit 1;
+    if found then
+      return jsonb_build_object(
+        'result', 'duplicate',
+        'order', jsonb_build_object(
+          'id', order_row.id,
+          'description', order_row.description,
+          'placed_at', order_row.placed_at,
+          'billing_cycle_id', order_row.billing_cycle_id
+        )
+      );
+    end if;
+  end if;
+
+  cycle_anchor := date_trunc('month', p_delivery_date::timestamp)::date;
+  if extract(day from p_delivery_date) >= 21 then
+    cycle_anchor := (cycle_anchor + interval '1 month')::date;
+  end if;
+  cycle_start := (cycle_anchor - interval '1 month' + interval '20 days')::date;
+  cycle_end := (cycle_anchor + interval '19 days')::date;
+  cycle_label := to_char(cycle_anchor, 'MM.YYYY');
+
+  -- Serialize Admin REST cycle inserts which do not use the advisory lock.
+  lock table public.billing_cycles in share row exclusive mode;
+  for cycle_row in
+    select * from public.billing_cycles
+    where starts_on <= p_delivery_date and ends_on >= p_delivery_date
+    order by starts_on, id
+    for update
+  loop
+    covering_cycle_count := covering_cycle_count + 1;
+    if covering_cycle_count > 1 then
+      raise exception 'Order date falls within multiple billing cycles';
+    end if;
+  end loop;
+
+  if covering_cycle_count = 1 then
+    if cycle_row.label is distinct from cycle_label
+       or cycle_row.starts_on is distinct from cycle_start
+       or cycle_row.ends_on is distinct from cycle_end then
+      raise exception 'Billing cycle does not match the order date';
+    end if;
+  else
+    select * into cycle_row from public.billing_cycles where label = cycle_label for update;
+    if found then
+      if cycle_row.starts_on is distinct from cycle_start
+         or cycle_row.ends_on is distinct from cycle_end then
+        raise exception 'Billing cycle dates do not match the order date';
+      end if;
+    else
+      for prior_cycle_row in
+        select * from public.billing_cycles
+        where ends_on = cycle_start - 1
+        order by starts_on, id for update
+      loop
+        prior_cycle_count := prior_cycle_count + 1;
+        if prior_cycle_count > 1 then
+          raise exception 'The immediately prior billing cycle is ambiguous';
+        end if;
+      end loop;
+      if prior_cycle_count = 1 and prior_cycle_row.status = 'closed' then
+        select closing_balance into cycle_opening_balance
+        from public.cycle_closings
+        where billing_cycle_id = prior_cycle_row.id
+          and is_current and reopened_at is null for update;
+        if not found then
+          raise exception 'Immediately prior closed billing cycle has no current unreopened closing snapshot';
+        end if;
+      end if;
+      begin
+        insert into public.billing_cycles (label, starts_on, ends_on, opening_balance)
+        values (cycle_label, cycle_start, cycle_end, cycle_opening_balance)
+        returning * into cycle_row;
+      exception when unique_violation then
+        select * into cycle_row from public.billing_cycles where label = cycle_label for update;
+        if not found then raise exception 'Billing cycle could not be created'; end if;
+        if cycle_row.starts_on is distinct from cycle_start
+           or cycle_row.ends_on is distinct from cycle_end then
+          raise exception 'Billing cycle dates do not match the order date';
+        end if;
+      end;
+    end if;
+  end if;
+  if cycle_row.status = 'closed' then
+    raise exception 'Cannot add an order to a closed billing cycle';
+  end if;
+
+  insert into public.orders (
+    billing_cycle_id, placed_at, description, amount, shopee_order_url, item_snapshot, request_idempotency_key, create_request_payload
+  ) values (
+    cycle_row.id, p_delivery_date, btrim(p_description), p_amount, p_shopee_order_url, p_item_snapshot, p_idempotency_key, request_payload
+  ) returning * into order_row;
+  return jsonb_build_object('order', to_jsonb(order_row), 'cycle', to_jsonb(cycle_row));
+end;
+$$;
+
+create or replace function public.update_order_for_delivery(
+  p_order_id uuid,
+  p_delivery_date date,
+  p_description text,
+  p_amount bigint,
+  p_notes text default null,
+  p_shopee_order_url text default null
+)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public as $$
+declare
+  cycle_anchor date;
+  cycle_start date;
+  cycle_end date;
+  cycle_label text;
+  covering_cycle_count integer := 0;
+  prior_cycle_count integer := 0;
+  cycle_opening_balance bigint := 0;
+  original_cycle_id uuid;
+  cycle_row public.billing_cycles%rowtype;
+  prior_cycle_row public.billing_cycles%rowtype;
+  order_row public.orders%rowtype;
+  has_allocations boolean;
+begin
+  if auth.uid() is null or not public.is_admin() then
+    raise exception 'Only an authenticated admin can update an order';
+  end if;
+  if p_order_id is null or p_delivery_date is null or p_description is null
+     or btrim(p_description) = '' or p_amount is null or p_amount <= 0 then
+    raise exception 'Order delivery date, description, and positive amount are required';
+  end if;
+  if p_shopee_order_url is not null and public.shopee_order_id_from_url(p_shopee_order_url) is null then
+    raise exception 'Shopee order URL is invalid';
+  end if;
+
+  perform pg_advisory_xact_lock(183674, 1);
+  lock table public.billing_cycles in share row exclusive mode;
+
+  select billing_cycle_id into original_cycle_id from public.orders where id = p_order_id;
+  if not found then raise exception 'Order not found'; end if;
+
+  cycle_anchor := date_trunc('month', p_delivery_date::timestamp)::date;
+  if extract(day from p_delivery_date) >= 21 then
+    cycle_anchor := (cycle_anchor + interval '1 month')::date;
+  end if;
+  cycle_start := (cycle_anchor - interval '1 month' + interval '20 days')::date;
+  cycle_end := (cycle_anchor + interval '19 days')::date;
+  cycle_label := to_char(cycle_anchor, 'MM.YYYY');
+
+  for cycle_row in
+    select * from public.billing_cycles
+    where starts_on <= p_delivery_date and ends_on >= p_delivery_date
+    order by starts_on, id
+    for update
+  loop
+    covering_cycle_count := covering_cycle_count + 1;
+    if covering_cycle_count > 1 then
+      raise exception 'Delivery date falls within multiple billing cycles';
+    end if;
+  end loop;
+
+  if covering_cycle_count = 1 then
+    if cycle_row.label is distinct from cycle_label
+       or cycle_row.starts_on is distinct from cycle_start
+       or cycle_row.ends_on is distinct from cycle_end then
+      raise exception 'Billing cycle does not match the delivery date';
+    end if;
+  else
+    select * into cycle_row from public.billing_cycles
+    where label = cycle_label for update;
+
+    if found then
+      if cycle_row.starts_on is distinct from cycle_start
+         or cycle_row.ends_on is distinct from cycle_end then
+        raise exception 'Billing cycle dates do not match the delivery date';
+      end if;
+    else
+      for prior_cycle_row in
+        select * from public.billing_cycles
+        where ends_on = cycle_start - 1
+        order by starts_on, id
+        for update
+      loop
+        prior_cycle_count := prior_cycle_count + 1;
+        if prior_cycle_count > 1 then
+          raise exception 'The immediately prior billing cycle is ambiguous';
+        end if;
+      end loop;
+
+      if prior_cycle_count = 1 and prior_cycle_row.status = 'closed' then
+        select closing_balance into cycle_opening_balance
+        from public.cycle_closings
+        where billing_cycle_id = prior_cycle_row.id
+          and is_current and reopened_at is null
+        for update;
+        if not found then
+          raise exception 'Immediately prior closed billing cycle has no current unreopened closing snapshot';
+        end if;
+      end if;
+
+      insert into public.billing_cycles (label, starts_on, ends_on, opening_balance)
+      values (cycle_label, cycle_start, cycle_end, cycle_opening_balance)
+      returning * into cycle_row;
+    end if;
+  end if;
+
+  -- Lock old and target cycles in deterministic order before locking the order.
+  perform c.id
+  from public.billing_cycles c
+  where c.id in (original_cycle_id, cycle_row.id)
+  order by c.starts_on, c.id
+  for update of c;
+
+  if exists (
+    select 1 from public.billing_cycles c
+    where c.id in (original_cycle_id, cycle_row.id) and c.status = 'closed'
+  ) then
+    raise exception 'Cannot change an order in a closed billing cycle';
+  end if;
+
+  select * into order_row from public.orders where id = p_order_id for update;
+  if not found then raise exception 'Order not found'; end if;
+  if order_row.billing_cycle_id is distinct from original_cycle_id then
+    raise exception 'Order changed while the update was processing; retry';
+  end if;
+  if order_row.deleted_at is not null then
+    raise exception 'Restore the order before editing it';
+  end if;
+
+  select exists (select 1 from public.payment_allocations where order_id = p_order_id)
+  into has_allocations;
+  if has_allocations and (
+    p_delivery_date is distinct from order_row.placed_at
+    or p_amount is distinct from order_row.amount
+    or cycle_row.id is distinct from order_row.billing_cycle_id
+  ) then
+    raise exception 'Amount, date, and billing cycle cannot change after an order has payment allocations';
+  end if;
+
+  update public.orders
+  set placed_at = p_delivery_date,
+      description = p_description,
+      amount = p_amount,
+      billing_cycle_id = cycle_row.id,
+      notes = p_notes,
+      shopee_order_url = p_shopee_order_url,
+      updated_at = now()
+  where id = p_order_id
+  returning * into order_row;
+
+  return jsonb_build_object('order', to_jsonb(order_row), 'cycle', to_jsonb(cycle_row));
+end;
+$$;
+
+revoke all on function public.update_order_for_delivery(uuid, date, text, bigint, text, text)
+  from public, anon, authenticated;
+grant execute on function public.update_order_for_delivery(uuid, date, text, bigint, text, text)
+  to authenticated;
+revoke insert (label, starts_on, ends_on) on table public.billing_cycles
+  from public, anon, authenticated;
 
 create or replace function public.guard_installment_payment_insert()
 returns trigger language plpgsql security definer set search_path = pg_catalog, public as $$
@@ -736,9 +1230,8 @@ begin
 
   update public.billing_cycles set status = 'open' where id = p_cycle_id;
   update public.billing_cycles next_cycle
-  set opening_balance = closing_row.next_opening_before
-  where next_cycle.starts_on = cycle_row.ends_on + 1
-    and closing_row.next_opening_before is not null;
+  set opening_balance = coalesce(closing_row.next_opening_before, 0)
+  where next_cycle.starts_on = cycle_row.ends_on + 1;
   update public.cycle_closings
   set is_current = false, reopened_at = now(), reopened_by = auth.uid()
   where id = closing_row.id;
@@ -956,11 +1449,12 @@ create policy "profile avatar owner uploads" on storage.objects for insert to au
 revoke insert, update, delete, truncate on table public.profiles, public.payment_settings, public.billing_cycles, public.orders,
   public.payments, public.payment_allocations, public.installment_plans, public.installment_payments,
   public.ledger_entries, public.cycle_closings from public, anon, authenticated;
+revoke insert (label, starts_on, ends_on) on table public.billing_cycles
+  from public, anon, authenticated;
+revoke insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url, item_snapshot, request_idempotency_key, create_request_payload)
+  on table public.orders from public, anon, authenticated;
 revoke all on table public.payment_settings from public, anon, authenticated;
 grant select on table public.payment_settings to authenticated;
-grant insert (label, starts_on, ends_on) on table public.billing_cycles to authenticated;
-grant insert (placed_at, description, amount, billing_cycle_id, notes, shopee_order_url)
-  on table public.orders to authenticated;
 grant insert (name, total_amount) on table public.installment_plans to authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -982,6 +1476,12 @@ revoke all on function public.reject_closed_cycle_order_write() from public, ano
 revoke all on function public.reject_app_hard_delete() from public, anon, authenticated;
 revoke all on function public.serialize_order_write() from public, anon, authenticated;
 revoke all on function public.guard_allocated_order_financial_fields() from public, anon, authenticated;
+revoke all on function public.normalize_shopee_order_url() from public, anon, authenticated;
+revoke all on function public.is_valid_order_item_snapshot(jsonb) from public, anon;
+grant execute on function public.is_valid_order_item_snapshot(jsonb) to authenticated;
+revoke all on function public.shopee_order_id_from_url(text) from public, anon, authenticated;
+grant execute on function public.shopee_order_id_from_url(text) to authenticated;
+revoke all on function public.create_order_with_snapshot(date, text, bigint, boolean, uuid, text, jsonb) from public, anon, authenticated;
 revoke all on function public.update_order(uuid, date, text, bigint, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.validate_order_cycle_and_description() from public, anon, authenticated;
 revoke all on function public.guard_billing_cycle_date_update() from public, anon, authenticated;
@@ -998,14 +1498,14 @@ revoke all on function public.record_full_order_payment(uuid[], date, text) from
 revoke all on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 
+grant execute on function public.create_order_with_snapshot(date, text, bigint, boolean, uuid, text, jsonb) to authenticated;
 revoke all on function public.record_order_payment(uuid[], bigint, date, text) from public, anon;
 grant execute on function public.record_order_payment(uuid[], bigint, date, text) to authenticated;
 revoke all on function public.soft_delete_order(uuid) from public, anon;
 grant execute on function public.soft_delete_order(uuid) to authenticated;
 revoke all on function public.restore_deleted_order(uuid) from public, anon;
 grant execute on function public.restore_deleted_order(uuid) to authenticated;
-revoke all on function public.update_order(uuid, date, text, bigint, uuid, text, text) from public, anon;
-grant execute on function public.update_order(uuid, date, text, bigint, uuid, text, text) to authenticated;
+revoke all on function public.update_order(uuid, date, text, bigint, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.record_installment_payment(uuid, date, bigint, text) from public, anon;
 grant execute on function public.record_installment_payment(uuid, date, bigint, text) to authenticated;
 revoke all on function public.cancel_order(uuid, bigint, text) from public, anon;
