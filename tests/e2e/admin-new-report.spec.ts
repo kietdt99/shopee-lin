@@ -64,7 +64,39 @@ test('Admin New Report previews current debt, nonzero cycles, active plans, and 
   await expectNoHorizontalOverflow()
 })
 
-test('Admin can cancel or confirm the report prompt without sending email', async ({ page }) => {
+test('Admin can choose report recipients independently and blocks an empty selection', async ({ page }) => {
+  const mock = await mockSupabase(page, 'admin', { cycles: [newestCycle], installmentSummary: [] })
+  await signIn(page, 'admin')
+  await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()
+
+  const adminToggle = page.getByRole('switch', { name: 'Gửi báo cáo cho Admin' })
+  const viewerToggle = page.getByRole('switch', { name: 'Gửi báo cáo cho Viewer, Bé Lin' })
+  await expect(adminToggle).toBeChecked()
+  await expect(viewerToggle).toBeChecked()
+  await expect(page.locator('.new-report-meta')).toContainText('Admin · Bé Lin')
+
+  await viewerToggle.uncheck()
+  await expect(page.locator('.new-report-meta')).toContainText('Admin')
+  await expect(page.locator('.new-report-meta')).not.toContainText('Bé Lin')
+  await adminToggle.uncheck()
+  await expect(page.getByText('Chọn ít nhất một người nhận.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Gửi Báo Cáo' })).toBeDisabled()
+
+  await viewerToggle.check()
+  await page.getByRole('button', { name: 'Gửi Báo Cáo' }).click()
+  const confirmation = page.getByRole('dialog', { name: 'Xác nhận gửi báo cáo' })
+  await expect(confirmation).toBeVisible()
+  const recipientList = confirmation.getByRole('list', { name: 'Danh sách người nhận' })
+  await expect(recipientList.getByRole('listitem')).toHaveCount(1)
+  await expect(recipientList).toContainText('Bé Lin')
+  await expect(recipientList).not.toContainText('Admin')
+  await expect(confirmation.getByText(/Số liệu chốt lúc/)).toBeVisible()
+  await confirmation.getByRole('button', { name: 'Hủy' }).click()
+  await expect(confirmation).toHaveCount(0)
+  expect(mock.requests.some((request) => request.path.includes('send-report') || request.path.includes('send_email'))).toBe(false)
+})
+
+test('Admin confirmation lists both default recipients and remains a no-send preview', async ({ page }) => {
   const mock = await mockSupabase(page, 'admin', { cycles: [newestCycle], installmentSummary: [] })
   await signIn(page, 'admin')
   await page.getByRole('button', { name: 'Báo Cáo', exact: true }).click()
@@ -72,13 +104,16 @@ test('Admin can cancel or confirm the report prompt without sending email', asyn
   await page.getByRole('button', { name: 'Gửi Báo Cáo' }).click()
   const confirmation = page.getByRole('dialog', { name: 'Xác nhận gửi báo cáo' })
   await expect(confirmation).toBeVisible()
-  await expect(confirmation.getByText('Báo cáo sẽ được gửi đến Admin và Bé Lin.')).toBeVisible()
+  const recipientList = confirmation.getByRole('list', { name: 'Danh sách người nhận' })
+  await expect(recipientList.getByRole('listitem')).toHaveCount(2)
+  await expect(recipientList).toContainText('Admin')
+  await expect(recipientList).toContainText('Bé Lin')
   await confirmation.getByRole('button', { name: 'Hủy' }).click()
   await expect(confirmation).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Gửi Báo Cáo' }).click()
-  await confirmation.getByRole('button', { name: 'Xác nhận' }).click()
-  await expect(page.getByRole('dialog', { name: 'Thông Báo' })).toContainText('không có email nào được gửi')
+  await confirmation.getByRole('button', { name: 'Gửi Báo Cáo' }).click()
+  await expect(page.getByRole('dialog', { name: 'Thông Báo' })).toContainText('Báo cáo chưa được gửi.')
   expect(mock.requests.some((request) => request.path.includes('send-report') || request.path.includes('send_email'))).toBe(false)
 })
 
