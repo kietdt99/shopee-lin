@@ -49,6 +49,10 @@ type MockSeed = {
   signedQrImages?: Record<string, Uint8Array>
 }
 
+export type MockSupabaseOptions = {
+  additionalOrigins?: string[]
+}
+
 const userIds: Record<TestRole, string> = {
   admin: '00000000-0000-4000-8000-000000000001',
   viewer: '00000000-0000-4000-8000-000000000002',
@@ -69,7 +73,7 @@ const profiles = [
   },
 ]
 
-export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = {}) {
+export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = {}, options: MockSupabaseOptions = {}) {
   const userId = userIds[role]
   const user = {
     id: userId,
@@ -117,7 +121,8 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
   let nextId = 1
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
 
-  await page.route(/https:\/\/playwright-test\.supabase\.co\/.*|http:\/\/127\.0\.0\.1:54321\/.*$/, async (route) => {
+  const mockOrigins = new Set(['https://playwright-test.supabase.co', 'http://127.0.0.1:54321', ...(options.additionalOrigins ?? []).map((origin) => new URL(origin).origin)])
+  await page.route((url) => mockOrigins.has(url.origin), async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     const method = request.method()
