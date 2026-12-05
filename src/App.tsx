@@ -1835,27 +1835,27 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         <button className="secondary-button compact" type="button" disabled={!pendingOrdersChecked} onClick={() => resolvePendingKey('order-not-found')}>Không thấy đơn, tạo yêu cầu mới</button>
       </div>
     </section>}
+    {!order && <section className="order-screenshot-ocr" aria-label="Nhập đơn hàng từ ảnh chụp">
+      <h3>Đọc ảnh đơn hàng bằng OCR</h3>
+      <p className="hint">Chọn ảnh chụp đơn đã giao để tạo nháp tự động. Ảnh được xử lý ngay trên thiết bị; ứng dụng không tải ảnh hoặc văn bản OCR lên máy chủ. Các gợi ý có thể sửa ở biểu mẫu bên dưới. Nếu không có ảnh, có thể nhập tay.</p>
+      <div className="order-screenshot-ocr-content">
+        <label className="order-screenshot-ocr-file">Chọn ảnh PNG, JPG hoặc WebP để đọc<input type="file" accept="image/png,image/jpeg,image/webp" disabled={screenshotOcrState === 'running' || saving} onChange={selectScreenshot} /><span className="hint">OCR tự chạy ngay sau khi chọn ảnh.</span></label>
+        {screenshotOcrState === 'running' && <div className="order-screenshot-ocr-progress" role="status" aria-live="polite"><span>{screenshotOcrMessage}</span><progress aria-label="Tiến độ đọc ảnh" max="1" value={screenshotOcrProgress} /><button className="secondary-button compact" type="button" onClick={cancelScreenshotOcr}>Hủy đọc ảnh</button></div>}
+        {screenshotOcrState === 'error' && <p className="form-message" role="alert">{screenshotOcrMessage}</p>}
+        {screenshotOcrState === 'complete' && <>
+          <p className="order-screenshot-ocr-result" role="status">{screenshotOcrMessage}</p>
+          <p className="hint">{screenshotOcrReview}</p>
+          <label>Văn bản OCR để đối chiếu (không lưu)<textarea readOnly rows={5} value={screenshotOcrText} /></label>
+        </>}
+      </div>
+    </section>}
+    {!order && <label className="filter-option order-delivery-confirmation"><input type="checkbox" required checked={deliveryConfirmed} disabled={saving} onChange={(event) => setDeliveryConfirmed(event.target.checked)} /><span>Tôi đã tự kiểm tra trên Shopee và xác nhận đơn đã giao thành công</span></label>}
     <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} readOnly={Boolean(order?.item_snapshot)} aria-describedby={order?.item_snapshot ? 'snapshot-backed-description-hint' : undefined} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} />{order?.item_snapshot && <span id="snapshot-backed-description-hint" className="hint">Mô tả được tạo từ chi tiết sản phẩm đã lưu nên chỉ xem để tránh lệch dữ liệu.</span>}</label>
     {order?.item_snapshot && <section className="order-snapshot-readonly" aria-label="Chi tiết sản phẩm đã lưu, chỉ xem">
       <h3>Chi tiết sản phẩm <span>(chỉ xem)</span></h3>
       <OrderItemSnapshotList items={order.item_snapshot.items} />
     </section>}
-    <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng hiện chưa thể tự đọc dữ liệu đơn từ link. Có thể tải ảnh chi tiết để OCR gợi ý hoặc nhập thủ công.</span></label>
-    {!order && <section className="order-screenshot-ocr" aria-label="Đọc ảnh chụp đơn hàng trên thiết bị"><details>
-      <summary>Đọc ảnh chụp đơn hàng (tùy chọn)</summary>
-      <div className="order-screenshot-ocr-content">
-      <label className="order-screenshot-ocr-file">Chọn ảnh PNG, JPG hoặc WebP<input type="file" accept="image/png,image/jpeg,image/webp" disabled={screenshotOcrState === 'running' || saving} onChange={selectScreenshot} /></label>
-      <p className="hint">Ảnh được xử lý tạm thời ngay trên thiết bị. OCR chỉ gợi ý trường có nhãn rõ ràng; hãy đối chiếu và sửa trước khi lưu. Ảnh và văn bản OCR không được gửi lên máy chủ hoặc lưu vào đơn hàng.</p>
-      {screenshotOcrState === 'running' && <div className="order-screenshot-ocr-progress" role="status" aria-live="polite"><span>{screenshotOcrMessage}</span><progress aria-label="Tiến độ đọc ảnh" max="1" value={screenshotOcrProgress} /><button className="secondary-button compact" type="button" onClick={cancelScreenshotOcr}>Hủy đọc ảnh</button></div>}
-      {screenshotOcrState === 'error' && <p className="form-message" role="alert">{screenshotOcrMessage}</p>}
-      {screenshotOcrState === 'complete' && <>
-        <p className="order-screenshot-ocr-result" role="status">{screenshotOcrMessage}</p>
-        <p className="hint">{screenshotOcrReview}</p>
-        <label>Văn bản OCR để đối chiếu (không lưu)<textarea readOnly rows={5} value={screenshotOcrText} /></label>
-      </>}
-      </div>
-    </details></section>}
-    {!order && <label className="filter-option order-delivery-confirmation"><input type="checkbox" required checked={deliveryConfirmed} disabled={saving} onChange={(event) => setDeliveryConfirmed(event.target.checked)} /><span>Tôi đã tự kiểm tra trên Shopee và xác nhận đơn đã giao thành công</span></label>}
+    {order && <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng không tự đọc dữ liệu đơn từ URL.</span></label>}
     <label><span className="label-title"><span className="label-copy">Ngày Giao</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields || saving} onChange={(event) => { deliveryDateTouchedRef.current = true; setPlacedAt(event.target.value) }} /></label>
     <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields || saving} onChange={(event) => { amountTouchedRef.current = true; setAmount(event.target.value.replace(/\D/g, '')) }} /></label>
     {!order && <section className="order-items-editor" aria-label="Chi tiết sản phẩm đơn hàng">
@@ -1872,6 +1872,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       </fieldset>)}
       <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => [...items, { name: '', variant: '', quantity: '1' }]) }}>+ Thêm sản phẩm</button>
     </section>}
+    {!order && <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng không tự đọc dữ liệu đơn từ URL.</span></label>}
     </fieldset>
     <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : uncertainSubmission ? 'Thử Lưu Lại An Toàn' : 'Lưu Đơn Hàng'}</button></form></Dialog>
 }
