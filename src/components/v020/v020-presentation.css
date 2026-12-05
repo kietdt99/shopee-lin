@@ -24,6 +24,51 @@
 
 .v020-debt-card--featured::after { position: absolute; z-index: -1; right: -46px; bottom: -78px; width: 210px; height: 210px; border: 1px solid rgba(255,255,255,.14); border-radius: 50%; box-shadow: 0 0 0 22px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025); content: ''; }
 .v020-debt-card--installment { min-height: 196px; border-color: #f0d6cd; border-top: 4px solid #ee4d2d; background: linear-gradient(145deg, #fff 0%, #fff8f4 100%); box-shadow: 0 12px 28px rgba(76, 44, 32, .09); }
+
+/* Keep the two Viewer debt types visually separate: Shopee is mint, installments are pink. */
+.app-shell-viewer .v020-debt-card--featured {
+  border-color: #9bcfb0;
+  color: #12443a;
+  background: radial-gradient(circle at 94% 12%, rgba(105, 190, 139, .2), transparent 38%), linear-gradient(132deg, #e8f7ee 0%, #d6efdf 58%, #c4e8d2 100%);
+  box-shadow: 0 16px 36px rgba(35, 101, 67, .12);
+}
+
+.app-shell-viewer .v020-debt-card--featured::after {
+  border-color: rgba(28, 111, 71, .16);
+  box-shadow: 0 0 0 22px rgba(28, 111, 71, .035), 0 0 0 48px rgba(28, 111, 71, .025);
+}
+
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__icon { border-color: #9fcfb1; color: #145c3d; background: rgba(255, 255, 255, .58); }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__title,
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__support,
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__progress-copy { color: #245e4c; }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__amount,
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__progress-copy strong { color: #12443a; }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__disabled-reason { color: #714419; }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__progress-track { background: #b4ddc2; }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__progress-track span { background: #218252; }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__action { color: #fff; background: #146b4a; box-shadow: 0 6px 16px rgba(21, 71, 47, .18); }
+.app-shell-viewer .v020-debt-card--featured .v020-debt-card__action:hover:not(:disabled) { background: #0e5b3e; }
+
+.app-shell-viewer .v020-debt-card--installment {
+  border-color: #f0bed2;
+  border-top-color: #c35383;
+  background: linear-gradient(145deg, #fff5f8 0%, #ffedf4 58%, #fbe3ed 100%);
+  box-shadow: 0 12px 28px rgba(126, 53, 87, .09);
+}
+
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__icon { border-color: #edbed0; color: #8a3157; background: #ffe4ee; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__title { color: #71324c; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__amount { color: #672944; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__support,
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__progress-copy { color: #74445a; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__progress-copy strong { color: #672944; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__disabled-reason { color: #714419; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__progress-track { background: #f2cddd; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__progress-track span { background: #b63773; }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__action { color: #fff; background: #bd3d77; box-shadow: 0 6px 16px rgba(126, 53, 87, .15); }
+.app-shell-viewer .v020-debt-card--installment .v020-debt-card__action:hover:not(:disabled) { background: #a82f66; }
+
 .v020-debt-card__content { display: grid; min-width: 0; gap: 8px; }
 .v020-debt-card__heading { display: flex; min-width: 0; align-items: center; gap: 10px; }
 .v020-debt-card__icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border: 1px solid rgba(255,255,255,.24); border-radius: 12px; color: #fff; background: rgba(255,255,255,.12); }

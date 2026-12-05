@@ -12,6 +12,9 @@ export type MockOrder = {
   deleted_at?: string | null
   deleted_by?: string | null
   notes?: string | null
+  item_snapshot?: { schemaVersion: 1 | 2; items: Array<{ name: string; variant: string | null; quantity: number; image_url?: string }> } | null
+  request_idempotency_key?: string | null
+  create_request_payload?: Record<string, unknown> | null
 }
 
 export type MockCycle = {
@@ -120,6 +123,24 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
   }
   let nextId = 1
   const newId = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`
+  const cycleDetailsForDate = (dateValue: string) => {
+    const [year, month, day] = dateValue.split('-').map(Number)
+    const anchor = new Date(Date.UTC(year, month - 1 + (day >= 21 ? 1 : 0), 1))
+    const startsOn = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 1, 21)).toISOString().slice(0, 10)
+    const endsOn = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 20)).toISOString().slice(0, 10)
+    return { label: `${String(anchor.getUTCMonth() + 1).padStart(2, '0')}.${anchor.getUTCFullYear()}`, starts_on: startsOn, ends_on: endsOn }
+  }
+  const getOrCreateCycle = (dateValue: string) => {
+    const expected = cycleDetailsForDate(dateValue)
+    let cycle = state.cycles.find((item) => item.label === expected.label)
+    if (!cycle) {
+      if (seed.failBillingCycleInsert) return null
+      cycle = { id: newId(), ...expected, opening_balance: 0, status: 'open' as const }
+      state.cycles.push(cycle)
+    }
+    if (cycle.starts_on !== expected.starts_on || cycle.ends_on !== expected.ends_on || cycle.status !== 'open') return null
+    return cycle
+  }
 
   const mockOrigins = new Set(['https://playwright-test.supabase.co', 'http://127.0.0.1:54321', ...(options.additionalOrigins ?? []).map((origin) => new URL(origin).origin)])
   await page.route((url) => mockOrigins.has(url.origin), async (route) => {
@@ -377,6 +398,87 @@ export async function mockSupabase(page: Page, role: TestRole, seed: MockSeed = 
       }
       state.payments.push({ id: paymentId, paid_at: body.p_paid_at, amount: body.p_amount, note: body.p_note })
       await route.fulfill({ status: 200, json: paymentId })
+      return
+    }
+
+    if (url.pathname === '/rest/v1/rpc/create_order_with_snapshot' && method === 'POST') {
+      if (seed.failOrderInsert || state.failedRpcs.has('create_order_with_snapshot')) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Mock order creation failure' } })
+        return
+      }
+      if (body.p_delivery_confirmed !== true || !body.p_idempotency_key || !body.p_item_snapshot?.items?.length) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Delivery confirmation, idempotency key, and item details are required' } })
+        return
+      }
+      const requestPayload = {
+        delivery_date: body.p_delivery_date,
+        description: String(body.p_description ?? '').trim(),
+        amount: body.p_amount,
+        shopee_order_url: body.p_shopee_order_url ?? null,
+        item_snapshot: body.p_item_snapshot,
+      }
+      const existingRequest = state.orders.find((order) => order.request_idempotency_key === body.p_idempotency_key)
+      if (existingRequest) {
+        if (JSON.stringify(existingRequest.create_request_payload) !== JSON.stringify(requestPayload)) {
+          await route.fulfill({ status: 409, json: { code: '23505', message: 'Idempotency key was already used with a different order payload' } })
+          return
+        }
+        const existingCycle = state.cycles.find((cycle) => cycle.id === existingRequest.billing_cycle_id)
+        await route.fulfill({ status: 200, json: { result: 'idempotent_replay', order: existingRequest, cycle: existingCycle } })
+        return
+      }
+      const duplicateOrder = body.p_shopee_order_url && state.orders.find((order) => order.shopee_order_url === body.p_shopee_order_url)
+      if (duplicateOrder) {
+        await route.fulfill({ status: 200, json: { result: 'duplicate', order: { id: duplicateOrder.id, placed_at: duplicateOrder.placed_at, description: duplicateOrder.description, billing_cycle_id: duplicateOrder.billing_cycle_id } } })
+        return
+      }
+      const cycle = getOrCreateCycle(body.p_delivery_date)
+      if (!cycle) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Billing cycle could not be created or is unavailable' } })
+        return
+      }
+      const order: MockOrder = {
+        id: newId(),
+        description: requestPayload.description,
+        placed_at: requestPayload.delivery_date,
+        amount: Number(requestPayload.amount),
+        status: 'unpaid',
+        billing_cycle_id: cycle.id,
+        shopee_order_url: requestPayload.shopee_order_url,
+        item_snapshot: requestPayload.item_snapshot,
+        request_idempotency_key: body.p_idempotency_key,
+        create_request_payload: requestPayload,
+      }
+      state.orders.push(order)
+      await route.fulfill({ status: 200, json: { result: 'created', order, cycle } })
+      return
+    }
+
+    if (url.pathname === '/rest/v1/rpc/update_order_for_delivery' && method === 'POST') {
+      const order = state.orders.find((item) => item.id === body.p_order_id)
+      const allocated = state.allocations.filter((item) => item.order_id === body.p_order_id).reduce((sum, item) => sum + item.amount, 0)
+      if (!order || order.deleted_at || order.status === 'cancelled' || order.status === 'paid') {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Order cannot be updated' } })
+        return
+      }
+      if (allocated > 0 && (order.amount !== body.p_amount || order.placed_at !== body.p_delivery_date)) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Financial order fields cannot change after allocation' } })
+        return
+      }
+      const cycle = getOrCreateCycle(body.p_delivery_date)
+      if (!cycle) {
+        await route.fulfill({ status: 400, json: { code: 'P0001', message: 'Billing cycle could not be updated' } })
+        return
+      }
+      Object.assign(order, {
+        description: body.p_description,
+        placed_at: body.p_delivery_date,
+        amount: Number(body.p_amount),
+        billing_cycle_id: cycle.id,
+        notes: body.p_notes,
+        shopee_order_url: body.p_shopee_order_url,
+      })
+      await route.fulfill({ status: 204 })
       return
     }
 

@@ -1,6 +1,16 @@
 export type Role = 'admin' | 'viewer'
 export type OrderStatus = 'unpaid' | 'paid' | 'cancelled'
 
+type OrderItemSnapshotItem = {
+  name: string
+  variant: string | null
+  quantity: number
+}
+
+export type OrderItemSnapshot =
+  | { schemaVersion: 1; items: OrderItemSnapshotItem[] }
+  | { schemaVersion: 2; items: Array<OrderItemSnapshotItem & { image_url?: string }> }
+
 export type Profile = {
   id: string
   email: string
@@ -19,6 +29,25 @@ export type Order = {
   status: OrderStatus
   billing_cycle_id: string | null
   deleted_at: string | null
+  item_snapshot?: OrderItemSnapshot | null
+}
+
+export type ShopeeOrderOcrItem = {
+  name: string
+  variant: string | null
+  quantity: number
+}
+
+export type ShopeeOrderOcrMapping = {
+  description: string | null
+  deliveryDate: string | null
+  payableAmountVnd: number | null
+  items: ShopeeOrderOcrItem[] | null
+  ambiguous: {
+    deliveryDate: boolean
+    payableAmountVnd: boolean
+    items: boolean
+  }
 }
 
 export type Payment = {
