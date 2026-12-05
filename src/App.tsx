@@ -22,6 +22,17 @@ type LocalOcrWorkerHandle = {
   recognize(image: string): Promise<{ data: { text: string } }>
 }
 
+function createOrderIdempotencyKey() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: '' } | { status: 'ready'; url: string }
 type InstallmentQrNoteState = QrTransferNoteResult | { status: 'loading'; note: '' }
@@ -1194,9 +1205,9 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
     }
     setToast({ message: `Đơn hàng “${existingOrder.description}” ngày ${formatDate(existingOrder.placed_at)} đã tồn tại. Đã chuyển đến đơn hàng hiện có.`, tone: 'success' })
   }
-  const showCreateFailureToast = () => {
+  const showCreateFailureToast = (message = 'Thêm đơn hàng không thành công, vui lòng thử lại.') => {
     setShowNew(false)
-    setToast({ message: 'Thêm đơn hàng không thành công, vui lòng thử lại.', tone: 'error' })
+    setToast({ message, tone: 'error' })
   }
   const markPaid = async () => {
     if (!supabase || selectedOrders.length === 0) return
@@ -1359,7 +1370,9 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
   </section>
 }
 
-function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure, onDuplicateOrder }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: () => void; onDuplicateOrder?: (order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'>) => Promise<void> | void }) {
+function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure, onDuplicateOrder }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: (message?: string) => void; onDuplicateOrder?: (order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'>) => Promise<void> | void }) {
+  const idempotencyKeyRef = useRef<{ key: string; payloadFingerprint: string | null } | null>(null)
+  if (!order && !idempotencyKeyRef.current) idempotencyKeyRef.current = { key: createOrderIdempotencyKey(), payloadFingerprint: null }
   const [description, setDescription] = useState(order?.description ?? '')
   const [shopeeOrderUrl, setShopeeOrderUrl] = useState(order?.shopee_order_url ?? '')
   const [amount, setAmount] = useState(order ? String(order.amount) : '')
@@ -1383,6 +1396,16 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
   const itemDraftTouchedRef = useRef(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [uncertainSubmission, setUncertainSubmission] = useState(false)
+  const handleDialogClose = () => {
+    if (saving || uncertainSubmission) {
+      setError(saving
+        ? 'Đang gửi yêu cầu lưu. Hãy chờ kết quả trước khi đóng hộp thoại.'
+        : 'Chưa xác định được kết quả lần lưu. Hãy giữ hộp thoại và bấm Lưu lại để đối chiếu bằng cùng một mã yêu cầu.')
+      return
+    }
+    onClose()
+  }
   useEffect(() => () => {
     screenshotOcrRunRef.current += 1
     screenshotOcrAbortRef.current?.abort()
@@ -1616,11 +1639,12 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       void readScreenshotLocally(file)
     }
   }
-  const failCreate = () => {
-    if (order) setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
+  const failCreate = (message = 'Thêm đơn hàng không thành công, vui lòng thử lại.') => {
+    setUncertainSubmission(false)
+    if (order) setError(message)
     else {
       onClose()
-      onCreateFailure?.()
+      onCreateFailure?.(message)
     }
   }
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -1647,6 +1671,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     const normalizedShopeeOrderUrl = validShopeeOrderUrl(enteredShopeeOrderUrl)
     if (enteredShopeeOrderUrl && !normalizedShopeeOrderUrl) return setError('Nhập link đơn hàng Shopee hợp lệ, ví dụ https://shopee.vn/user/purchase/order/248511385254562?type=3.')
     const cycleLabel = billingCycleLabel(placedAt)
+    setError('')
     setSaving(true)
     try {
     if (order) {
@@ -1667,36 +1692,75 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     const itemSnapshot: OrderItemSnapshot | null = itemDraftEnabled
       ? { schemaVersion: normalizedItems.some((item) => 'image_url' in item) ? 2 : 1, items: normalizedItems } as OrderItemSnapshot
       : null
+    const payloadFingerprint = JSON.stringify({
+      deliveryDate: placedAt,
+      description: normalizedDescription,
+      amount: vnd,
+      deliveryConfirmed: true,
+      shopeeOrderUrl: normalizedShopeeOrderUrl,
+      itemSnapshot,
+    })
+    const idempotencyState = idempotencyKeyRef.current
+    if (uncertainSubmission && idempotencyState?.payloadFingerprint !== payloadFingerprint) {
+      setSaving(false)
+      return setError('Lần lưu trước chưa được xác định. Không sửa dữ liệu trước khi thử lại cùng yêu cầu.')
+    }
+    if (!idempotencyState || idempotencyState.payloadFingerprint !== payloadFingerprint) {
+      idempotencyKeyRef.current = {
+        key: idempotencyState?.key ?? createOrderIdempotencyKey(),
+        payloadFingerprint,
+      }
+    }
     const result = await supabase.rpc('create_order_with_snapshot', {
       p_delivery_date: placedAt,
       p_description: normalizedDescription,
       p_amount: vnd,
       p_delivery_confirmed: true,
+      p_idempotency_key: idempotencyKeyRef.current!.key,
       p_shopee_order_url: normalizedShopeeOrderUrl,
       p_item_snapshot: itemSnapshot,
     })
     const created = result.data as (
       | { result: 'duplicate'; order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'> }
-      | { result?: 'created'; order: Order; cycle: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' } }
+      | { result?: 'created' | 'idempotent_replay'; order: Order; cycle: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' } }
       | null
     )
     setSaving(false)
-    if (!result.error && created?.result === 'duplicate') {
+    if (result.error) {
+      const isIdempotencyConflict = result.error.code === '23505' && result.error.message.includes('Idempotency key was already used with a different order payload')
+      const isUncertainTransportError = !result.error.code
+      if (isUncertainTransportError) {
+        setUncertainSubmission(true)
+        setError('Chưa xác định được kết quả lần lưu. Hãy kiểm tra kết nối rồi bấm Lưu lại; yêu cầu sẽ dùng cùng một mã để tránh tạo trùng.')
+        return
+      }
+      return failCreate(isIdempotencyConflict
+        ? 'Dữ liệu đã thay đổi sau một lần lưu chưa xác định. Hãy tải lại danh sách để kiểm tra đơn trước khi nhập lại.'
+        : 'Thêm đơn hàng không thành công, vui lòng thử lại.')
+    }
+    if (created?.result === 'duplicate') {
       const existingOrder = created.order
       if (!existingOrder?.id || !existingOrder.description || !existingOrder.placed_at || !onDuplicateOrder) return failCreate()
       await onDuplicateOrder(existingOrder)
       onClose()
       return
     }
-    if (result.error || !created || created.result === 'duplicate' || !created.order.id || !created.cycle.id) return failCreate()
+    if (!created || !created.order.id || !created.cycle.id) {
+      setUncertainSubmission(true)
+      setError('Chưa xác định được kết quả lần lưu. Hãy bấm Lưu lại để đối chiếu cùng một yêu cầu.')
+      return
+    }
+    setUncertainSubmission(false)
     await onSaved(created.order, created.cycle)
     onClose()
     } catch {
       setSaving(false)
-      failCreate()
+      setUncertainSubmission(true)
+      setError('Chưa xác định được kết quả lần lưu. Hãy kiểm tra kết nối rồi bấm Lưu lại; yêu cầu sẽ dùng cùng một mã để tránh tạo trùng.')
     }
   }
-  return <Dialog title={order ? 'Sửa Đơn Hàng' : 'Thêm Đơn Hàng'} onClose={onClose}><form className="form-stack" onSubmit={save}>
+  return <Dialog title={order ? 'Sửa Đơn Hàng' : 'Thêm Đơn Hàng'} onClose={handleDialogClose}><form className="form-stack" onSubmit={save}>
+    <fieldset className="order-form-fields" disabled={saving || uncertainSubmission}>
     <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} /></label>
     <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng hiện chưa thể tự đọc dữ liệu đơn từ link. Có thể tải ảnh chi tiết để OCR gợi ý hoặc nhập thủ công.</span></label>
     {!order && <section className="order-screenshot-ocr" aria-label="Đọc ảnh chụp đơn hàng trên thiết bị"><details>
@@ -1734,7 +1798,8 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
           <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => [...items, { name: '', variant: '', quantity: '1' }]) }}>+ Thêm sản phẩm</button>
         </>}
     </section>}
-    <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : 'Lưu Đơn Hàng'}</button></form></Dialog>
+    </fieldset>
+    <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : uncertainSubmission ? 'Thử Lưu Lại An Toàn' : 'Lưu Đơn Hàng'}</button></form></Dialog>
 }
 
 function InstallmentsPanel({ plans, installmentQrStates, installmentQrNotes, isAdmin, onRefreshPlanQr, onUpdated }: { plans: InstallmentPlanWithQr[]; installmentQrStates: Record<string, InstallmentQrLoadState>; installmentQrNotes: Record<string, InstallmentQrNoteState>; isAdmin: boolean; onRefreshPlanQr: (planId: string) => Promise<string>; onUpdated: () => Promise<void> }) {
