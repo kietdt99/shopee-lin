@@ -5,14 +5,22 @@ import { billingCycleLabel, billingCycleRange } from './lib/billingCycle'
 import { summarizeOrderPaymentsByCycle, type OrderPaymentAllocation } from './lib/orderCycleSummary'
 import { orderFilterStatus, sortOrders, type OrderFilterStatus, type OrderSortDirection, type OrderSortKey } from './lib/orderSort'
 import { parseVndInput } from './lib/vnd'
+import { mapShopeeOrderOcrText } from './lib/shopeeOrderOcr'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { ProfileAvatar } from './ProfileAvatar'
 import defaultAvatar from './avatar-default.svg'
-import type { InstallmentPlan, Order, Payment, PaymentSettings, Profile } from './types'
+import type { InstallmentPlan, Order, OrderItemSnapshot, Payment, PaymentSettings, Profile } from './types'
 import { DebtSummaryCard } from './components/v020/DebtSummaryCard'
 import { DebtSummaryGrid } from './components/v020/DebtSummaryGrid'
 import { QrDialogShell, type QrDialogImageState } from './components/v020/QrDialogShell'
 import { decodeQrTransferNote, type QrTransferNoteResult } from './lib/qrTransferNote'
+import ocrWorkerAssetUrl from 'tesseract.js/dist/worker.min.js?url'
+import ocrCoreAssetUrl from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url'
+
+type LocalOcrWorkerHandle = {
+  terminate: () => Promise<unknown>
+  recognize(image: string): Promise<{ data: { text: string } }>
+}
 
 type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: '' } | { status: 'ready'; url: string }
@@ -208,7 +216,7 @@ export default function App() {
     const profilePromise = client.from('profiles').select('id,email,full_name,role,avatar_path').eq('id', user.id).single()
     const dataPromise = Promise.all([
       client.from('profiles').select('id,email,full_name,role').order('role').order('full_name'),
-      client.from('orders').select('id,placed_at,description,notes,shopee_order_url,amount,status,billing_cycle_id,deleted_at').order('placed_at', { ascending: false }),
+      client.from('orders').select('id,placed_at,description,notes,shopee_order_url,amount,status,billing_cycle_id,deleted_at,item_snapshot').order('placed_at', { ascending: false }),
       client.from('payments').select('id,paid_at,amount,note').order('paid_at', { ascending: false }),
       client.from('installment_summary').select('id,name,total_amount,total_paid,payment_qr_image_path'),
       client.from('billing_cycles').select('*').order('starts_on', { ascending: false }),
@@ -925,6 +933,47 @@ function orderDescriptionLines(description: string) {
   return reliable ? chunks : [flat]
 }
 
+const shopeeProductImageHost = 'down-vn.img.susercontent.com'
+
+function safeShopeeProductImageUrl(value?: string | null): string | null {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.hostname !== shopeeProductImageHost || url.port || url.username || url.password || url.search || url.hash) return null
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+function showOrderItemImageFallback(event: React.SyntheticEvent<HTMLImageElement>) {
+  event.currentTarget.hidden = true
+  const placeholder = event.currentTarget.nextElementSibling as HTMLElement | null
+  if (placeholder) placeholder.hidden = false
+}
+
+function OrderItemThumbnail({ name, imageUrl }: { name: string; imageUrl?: string | null }) {
+  const safeUrl = safeShopeeProductImageUrl(imageUrl)
+
+  return <span className="order-item-thumbnail">
+    {safeUrl && <img src={safeUrl} alt={`Ảnh sản phẩm: ${name}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={showOrderItemImageFallback} />}
+    <span className="order-item-thumbnail-placeholder" aria-hidden="true" hidden={Boolean(safeUrl)} />
+  </span>
+}
+
+function OrderItemSnapshotList({ items }: { items: OrderItemSnapshot['items'] }) {
+  return <ul className="order-item-snapshot-lines" aria-label="Chi tiết sản phẩm">
+    {items.map((item, index) => <li key={`${index}-${item.name}`}>
+      <OrderItemThumbnail name={item.name} imageUrl={'image_url' in item ? item.image_url : undefined} />
+      <span className="order-item-snapshot-copy">
+        <strong>{item.name}</strong>
+        {item.variant && <span>{item.variant}</span>}
+        <span>× {item.quantity}</span>
+      </span>
+    </li>)}
+  </ul>
+}
+
 function shortenOrderDescription(description: string, maxLength = 88) {
   const text = description.replace(/\s+/g, ' ').trim()
   const characters = Array.from(text)
@@ -1126,6 +1175,25 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
     }
     setToast({ message: 'Vừa thêm 1 đơn hàng mới', tone: 'success' })
   }
+  const handleDuplicateOrder = async (existingOrder: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'>) => {
+    setSearchInput(existingOrder.description)
+    setAppliedSearch(existingOrder.description)
+    setSearchSuggestionsOpen(false)
+    setActiveSearchSuggestion(-1)
+    const cycleSelection = existingOrder.billing_cycle_id ? [existingOrder.billing_cycle_id] : null
+    setPendingCycles(cycleSelection)
+    setAppliedCycles(cycleSelection)
+    setPendingStatuses(null)
+    setAppliedStatuses(null)
+    setRecentlyCreatedOrderId(existingOrder.id)
+    setShowNew(false)
+    try {
+      await onUpdated()
+    } catch {
+      // Duplicate detection is confirmed; a refresh failure must not invite another insert attempt.
+    }
+    setToast({ message: `Đơn hàng “${existingOrder.description}” ngày ${formatDate(existingOrder.placed_at)} đã tồn tại. Đã chuyển đến đơn hàng hiện có.`, tone: 'success' })
+  }
   const showCreateFailureToast = () => {
     setShowNew(false)
     setToast({ message: 'Thêm đơn hàng không thành công, vui lòng thử lại.', tone: 'error' })
@@ -1263,7 +1331,9 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
           return <tr id={order.id === recentlyCreatedOrderId ? 'recently-created-order' : undefined} className={`order-row ${state === 'deleted' ? 'is-deleted' : ''} ${state === 'paid' ? 'is-paid' : ''} ${order.id === recentlyCreatedOrderId ? 'is-newly-created' : ''}`} key={order.id}>
             <td className="selection-cell">{isAdmin && state === 'unpaid' && !closed && <input aria-label={`Chọn ${order.description}`} type="checkbox" checked={selected.includes(order.id)} onChange={() => toggleOrder(order.id)} />}</td>
             <td data-label="Ngày">{formatDate(order.placed_at)}</td>
-            <td data-label="Đơn Hàng"><div className="order-item-lines">{itemLines.map((line, index) => <span key={`${index}-${line}`}>{line}</span>)}</div></td>
+            <td data-label="Đơn Hàng">{order.item_snapshot?.items?.length
+              ? <OrderItemSnapshotList items={order.item_snapshot.items} />
+              : <div className="order-item-lines">{itemLines.map((line, index) => <span key={`${index}-${line}`}>{line}</span>)}</div>}</td>
             <td className="amount-cell" data-label="Số Tiền"><strong>{formatVnd(order.amount)}</strong>{allocated > 0 && state !== 'deleted' && <small>Còn {formatVnd(remainingFor(order))}</small>}</td>
             <td data-label="Kỳ">{cycle ? `${cycle}${closed ? ' · Đã Khóa' : ''}` : 'Chưa Xác Định'}</td>
             <td className="status-cell" data-label="Trạng Thái"><span className={`order-status ${state}`}>{statusLabels[state]}</span></td>
@@ -1279,7 +1349,7 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
         })}</tbody>
       </table></div>}
     </section>
-    {showNew && <OrderDialog onClose={() => setShowNew(false)} onCreateFailure={showCreateFailureToast} onSaved={async (savedOrder, cycle) => { if (savedOrder && cycle) await handleCreatedOrder(savedOrder, cycle) }} />}{editing && <OrderDialog order={editing} lockFinancialFields={allocatedFor(editing) > 0 || editing.status === 'paid'} onClose={() => setEditing(null)} onSaved={async () => { await onUpdated() }} />}
+    {showNew && <OrderDialog onClose={() => setShowNew(false)} onCreateFailure={showCreateFailureToast} onDuplicateOrder={handleDuplicateOrder} onSaved={async (savedOrder, cycle) => { if (savedOrder && cycle) await handleCreatedOrder(savedOrder, cycle) }} />}{editing && <OrderDialog order={editing} lockFinancialFields={allocatedFor(editing) > 0 || editing.status === 'paid'} onClose={() => setEditing(null)} onSaved={async () => { await onUpdated() }} />}
     {showPaymentConfirm && <Dialog title="Xác Nhận Thanh Toán" onClose={() => setShowPaymentConfirm(false)}><div className="form-stack"><p>Xác nhận đã nhận đủ tiền thanh toán cho các đơn đã chọn?</p><div className="payment-confirmation-summary"><span>Số Đơn</span><strong>{selectedOrders.length}</strong><span>Tổng Thanh Toán</span><strong>{formatVnd(selectedAmount)}</strong></div><div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setShowPaymentConfirm(false)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void markPaid()}>{busy ? 'Đang Ghi Nhận…' : 'Xác Nhận Thanh Toán'}</button></div></div></Dialog>}
     {pendingOrderAction?.type === 'delete' && <Dialog title="Xóa Đơn Hàng" onClose={() => setPendingOrderAction(null)}><div className="form-stack"><p>Đánh dấu đơn “{pendingOrderAction.order.description}” là Đã Xóa? Đơn vẫn được lưu và có thể khôi phục.</p><div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setPendingOrderAction(null)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void confirmSoftDelete()}>Xác Nhận Xóa</button></div></div></Dialog>}
     {pendingOrderAction?.type === 'restore' && <Dialog title="Khôi Phục Đơn Hàng" className="restore-order-dialog" closeIcon onClose={() => setPendingOrderAction(null)}><div className="restore-order-confirmation"><p className="restore-order-message">Khôi phục đơn hàng này về danh sách?</p><div className="restore-order-preview"><span className="restore-order-preview-label">Đơn Hàng</span><p title={pendingOrderAction.order.description}>{pendingOrderAction.order.description}</p></div><p className="restore-order-impact">Đơn sẽ xuất hiện lại với trạng thái Chưa Thanh Toán.</p><div className="restore-order-actions"><button className="secondary-button" type="button" onClick={() => setPendingOrderAction(null)}>Hủy</button><button className="primary-button" type="button" disabled={busy} onClick={() => void confirmRestore()}>{busy ? 'Đang Khôi Phục…' : 'Khôi Phục Đơn'}</button></div></div></Dialog>}
@@ -1289,13 +1359,263 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
   </section>
 }
 
-function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: () => void }) {
+function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure, onDuplicateOrder }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: () => void; onDuplicateOrder?: (order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'>) => Promise<void> | void }) {
   const [description, setDescription] = useState(order?.description ?? '')
   const [shopeeOrderUrl, setShopeeOrderUrl] = useState(order?.shopee_order_url ?? '')
   const [amount, setAmount] = useState(order ? String(order.amount) : '')
   const [placedAt, setPlacedAt] = useState(order?.placed_at ?? today)
+  const [itemDraftEnabled, setItemDraftEnabled] = useState(false)
+  const [itemDrafts, setItemDrafts] = useState<Array<{ name: string; variant: string; quantity: string; image_url?: string }>>([])
+  const [screenshotOcrState, setScreenshotOcrState] = useState<'idle' | 'running' | 'complete' | 'error'>('idle')
+  const [screenshotOcrProgress, setScreenshotOcrProgress] = useState(0)
+  const [screenshotOcrMessage, setScreenshotOcrMessage] = useState('')
+  const [screenshotOcrText, setScreenshotOcrText] = useState('')
+  const [screenshotProvided, setScreenshotProvided] = useState(false)
+  const [deliveryConfirmed, setDeliveryConfirmed] = useState(false)
+  const [screenshotOcrReview, setScreenshotOcrReview] = useState('')
+  const screenshotOcrRunRef = useRef(0)
+  const screenshotOcrWorkerRef = useRef<LocalOcrWorkerHandle | null>(null)
+  const screenshotOcrAbortRef = useRef<AbortController | null>(null)
+  const screenshotObjectUrlRef = useRef<string | null>(null)
+  const descriptionTouchedRef = useRef(false)
+  const deliveryDateTouchedRef = useRef(false)
+  const amountTouchedRef = useRef(false)
+  const itemDraftTouchedRef = useRef(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  useEffect(() => () => {
+    screenshotOcrRunRef.current += 1
+    screenshotOcrAbortRef.current?.abort()
+    const worker = screenshotOcrWorkerRef.current
+    screenshotOcrWorkerRef.current = null
+    const objectUrl = screenshotObjectUrlRef.current
+    screenshotObjectUrlRef.current = null
+    const revokeObjectUrl = () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+    if (worker) void worker.terminate().catch(() => undefined).finally(revokeObjectUrl)
+    else revokeObjectUrl()
+  }, [])
+
+  const cancelScreenshotOcr = () => {
+    screenshotOcrRunRef.current += 1
+    screenshotOcrAbortRef.current?.abort()
+    screenshotOcrAbortRef.current = null
+    const worker = screenshotOcrWorkerRef.current
+    screenshotOcrWorkerRef.current = null
+    const objectUrl = screenshotObjectUrlRef.current
+    screenshotObjectUrlRef.current = null
+    const revokeObjectUrl = () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+    if (worker) void worker.terminate().catch(() => undefined).finally(revokeObjectUrl)
+    else revokeObjectUrl()
+    setScreenshotOcrState('idle')
+    setScreenshotOcrProgress(0)
+    setScreenshotOcrMessage('')
+    setScreenshotOcrText('')
+    setScreenshotProvided(false)
+    setDeliveryConfirmed(false)
+    setScreenshotOcrReview('')
+  }
+
+  const readScreenshotLocally = async (file: File) => {
+    setScreenshotOcrText('')
+    setScreenshotOcrProgress(0)
+    setScreenshotOcrMessage('')
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setScreenshotOcrState('error')
+      setScreenshotOcrMessage('Chọn ảnh PNG, JPG hoặc WebP để đọc.')
+      return
+    }
+    if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      setScreenshotOcrState('error')
+      setScreenshotOcrMessage('Ảnh phải nhỏ hơn hoặc bằng 10 MB.')
+      return
+    }
+
+    const runId = ++screenshotOcrRunRef.current
+    const objectUrl = URL.createObjectURL(file)
+    screenshotObjectUrlRef.current = objectUrl
+    setScreenshotOcrState('running')
+    setScreenshotOcrProgress(0.02)
+    setScreenshotOcrMessage('Đang tải dữ liệu tiếng Việt từ ứng dụng…')
+    setScreenshotOcrText('')
+    setError('')
+    const abortController = new AbortController()
+    screenshotOcrAbortRef.current = abortController
+    let worker: LocalOcrWorkerHandle | null = null
+    let recognizedTextForUi = ''
+
+    try {
+      const languagePathUrl = new URL(`${import.meta.env.BASE_URL}ocr`, window.location.origin)
+      if (languagePathUrl.origin !== window.location.origin) throw new Error('Unexpected OCR asset origin')
+      setScreenshotOcrMessage('Đang khởi tạo OCR cục bộ…')
+      const tesseract = await import('tesseract.js')
+      if (abortController.signal.aborted || runId !== screenshotOcrRunRef.current) return
+      const workerUrl = new URL(ocrWorkerAssetUrl, window.location.origin)
+      const coreUrl = new URL(ocrCoreAssetUrl, window.location.origin)
+      if (workerUrl.origin !== window.location.origin || coreUrl.origin !== window.location.origin) throw new Error('Unexpected OCR asset origin')
+      if (abortController.signal.aborted || runId !== screenshotOcrRunRef.current) return
+
+      let workerInitializationStopped = false
+      let rejectWorkerInitialization: ((reason: Error) => void) | null = null
+      const spawnedWorkers: Worker[] = []
+      const workerInitializationStoppedPromise = new Promise<never>((_resolve, reject) => {
+        rejectWorkerInitialization = reject
+      })
+      const stopWorkerInitialization = (message: string) => {
+        if (workerInitializationStopped) return
+        workerInitializationStopped = true
+        spawnedWorkers.forEach((spawnedWorker) => spawnedWorker.terminate())
+        rejectWorkerInitialization?.(new Error(message))
+      }
+      const abortWorkerInitialization = () => stopWorkerInitialization('OCR initialization was cancelled')
+      abortController.signal.addEventListener('abort', abortWorkerInitialization, { once: true })
+      const workerInitializationTimeout = window.setTimeout(() => {
+        stopWorkerInitialization('OCR initialization timed out')
+      }, 45_000)
+
+      let createdWorker: LocalOcrWorkerHandle
+      try {
+        if (abortController.signal.aborted || runId !== screenshotOcrRunRef.current) return
+        const originalWorkerConstructor = window.Worker
+        const workerConstructorDescriptor = Object.getOwnPropertyDescriptor(window, 'Worker')
+        if (!workerConstructorDescriptor?.configurable) throw new Error('Unable to safely capture OCR worker')
+        const trackingWorkerConstructor = new Proxy(originalWorkerConstructor, {
+          construct(target, args) {
+            const spawnedWorker = Reflect.construct(target, args, target) as Worker
+            spawnedWorkers.push(spawnedWorker)
+            return spawnedWorker
+          },
+        })
+        let workerInitializationPromise: Promise<LocalOcrWorkerHandle>
+        const workerOptions = {
+          workerPath: workerUrl.href,
+          corePath: coreUrl.href,
+          langPath: languagePathUrl.href,
+          workerBlobURL: false,
+          cacheMethod: 'none' as const,
+          gzip: true,
+          logger: (progress: { status: string; progress: number }) => {
+            if (runId !== screenshotOcrRunRef.current) return
+            const ratio = Number.isFinite(progress.progress) ? Math.max(0, Math.min(1, progress.progress)) : 0
+            setScreenshotOcrProgress((current) => Math.max(current, ratio))
+            const statusLabels: Record<string, string> = {
+              'loading tesseract core': 'Đang nạp bộ máy OCR cục bộ…',
+              'loading language traineddata': 'Đang nạp dữ liệu tiếng Việt…',
+              'initializing api': 'Đang chuẩn bị nhận dạng…',
+              'recognizing text': 'Đang đọc chữ trong ảnh…',
+            }
+            setScreenshotOcrMessage(statusLabels[progress.status] ?? 'Đang xử lý ảnh cục bộ…')
+          },
+          errorHandler: () => stopWorkerInitialization('OCR worker initialization failed'),
+        }
+
+        try {
+          window.Worker = trackingWorkerConstructor
+          workerInitializationPromise = tesseract.createWorker('vie', tesseract.OEM.LSTM_ONLY, workerOptions)
+          if (spawnedWorkers.length === 0) {
+            stopWorkerInitialization('Tesseract worker was not created synchronously')
+            throw new Error('Unable to capture OCR worker')
+          }
+        } catch (initializationError) {
+          stopWorkerInitialization('OCR worker initialization failed')
+          throw initializationError
+        } finally {
+          window.Worker = originalWorkerConstructor
+        }
+
+        void workerInitializationPromise.then((lateWorker) => {
+          if (workerInitializationStopped || runId !== screenshotOcrRunRef.current) {
+            void lateWorker.terminate().catch(() => undefined)
+          }
+        }).catch(() => undefined)
+        createdWorker = await Promise.race([workerInitializationPromise, workerInitializationStoppedPromise])
+      } finally {
+        window.clearTimeout(workerInitializationTimeout)
+        abortController.signal.removeEventListener('abort', abortWorkerInitialization)
+      }
+      worker = createdWorker
+      if (runId !== screenshotOcrRunRef.current) return
+      screenshotOcrWorkerRef.current = worker
+      const result = await worker.recognize(objectUrl)
+      if (runId !== screenshotOcrRunRef.current) return
+      const recognizedText = result.data.text.trim()
+      if (!recognizedText) {
+        setScreenshotOcrState('error')
+        setScreenshotOcrMessage('Không đọc được chữ rõ ràng. Hãy thử ảnh rõ hơn hoặc nhập thủ công.')
+        return
+      }
+      setScreenshotOcrText(recognizedText)
+      const mapping = mapShopeeOrderOcrText(recognizedText)
+      const suggested: string[] = []
+      const needsManualReview: string[] = []
+      if (!descriptionTouchedRef.current) {
+        setDescription(mapping.description ?? '')
+        if (mapping.description) suggested.push('mô tả/sản phẩm')
+        else needsManualReview.push('mô tả/sản phẩm')
+      }
+      if (!deliveryDateTouchedRef.current) {
+        setPlacedAt(mapping.deliveryDate ?? '')
+        if (mapping.deliveryDate) suggested.push('ngày giao')
+        else needsManualReview.push(mapping.ambiguous.deliveryDate ? 'ngày giao (có ngày mâu thuẫn)' : 'ngày giao (không có nhãn giao/nhận rõ ràng)')
+      }
+      if (!amountTouchedRef.current) {
+        setAmount(mapping.payableAmountVnd === null ? '' : String(mapping.payableAmountVnd))
+        if (mapping.payableAmountVnd !== null) suggested.push('tổng thanh toán')
+        else needsManualReview.push(mapping.ambiguous.payableAmountVnd ? 'tổng thanh toán (có nhiều số tiền khác nhau)' : 'tổng thanh toán cuối cùng')
+      }
+      if (!itemDraftTouchedRef.current) {
+        if (mapping.items?.length) {
+          setItemDraftEnabled(true)
+          setItemDrafts(mapping.items.map((item) => ({ name: item.name, variant: item.variant ?? '', quantity: String(item.quantity) })))
+          suggested.push('chi tiết sản phẩm')
+        } else {
+          setItemDraftEnabled(false)
+          setItemDrafts([])
+          needsManualReview.push(mapping.ambiguous.items ? 'chi tiết sản phẩm (thiếu hoặc mâu thuẫn dữ liệu)' : 'chi tiết sản phẩm (không có nhãn rõ ràng)')
+        }
+      }
+      setScreenshotOcrReview([
+        suggested.length ? `Gợi ý cần đối chiếu và có thể sửa: ${suggested.join(', ')}.` : '',
+        needsManualReview.length ? `Cần tự nhập/đối chiếu: ${needsManualReview.join(', ')}.` : '',
+        'Ảnh chụp không chứng minh đơn đã giao thành công. Hãy tự xác nhận đã nhận hàng trước khi lưu.',
+      ].filter(Boolean).join(' '))
+      setScreenshotOcrProgress(1)
+      setScreenshotOcrMessage('Đã nhận dạng chữ. Đang dọn dữ liệu OCR tạm thời…')
+      recognizedTextForUi = recognizedText
+    } catch {
+      if (runId === screenshotOcrRunRef.current) {
+        setScreenshotOcrState('error')
+        setScreenshotOcrMessage('Không thể đọc ảnh. Hãy thử ảnh khác hoặc nhập thủ công.')
+      }
+    } finally {
+      if (screenshotOcrAbortRef.current === abortController) screenshotOcrAbortRef.current = null
+      if (screenshotOcrWorkerRef.current === worker) screenshotOcrWorkerRef.current = null
+      if (worker) await worker.terminate().catch(() => undefined)
+      if (screenshotObjectUrlRef.current === objectUrl) screenshotObjectUrlRef.current = null
+      URL.revokeObjectURL(objectUrl)
+      if (runId === screenshotOcrRunRef.current && recognizedTextForUi) {
+        setScreenshotOcrState('complete')
+        setScreenshotOcrMessage('Đã tạo nháp từ OCR trên thiết bị. Kiểm tra và sửa mọi gợi ý trước khi lưu.')
+      }
+    }
+  }
+
+  const selectScreenshot = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    cancelScreenshotOcr()
+    if (file) {
+      if (!descriptionTouchedRef.current) setDescription('')
+      if (!deliveryDateTouchedRef.current) setPlacedAt('')
+      if (!amountTouchedRef.current) setAmount('')
+      if (!itemDraftTouchedRef.current) {
+        setItemDraftEnabled(false)
+        setItemDrafts([])
+      }
+      setScreenshotProvided(true)
+      setDeliveryConfirmed(false)
+      void readScreenshotLocally(file)
+    }
+  }
   const failCreate = () => {
     if (order) setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
     else {
@@ -1307,40 +1627,69 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     event.preventDefault()
     const normalizedDescription = description.trim()
     const vnd = parseVndInput(amount)
+    if (screenshotOcrState === 'running') return setError('Hãy chờ OCR hoàn tất hoặc hủy đọc ảnh trước khi lưu.')
     if (!normalizedDescription) return setError('Mô tả đơn hàng không được để trống.')
+    if (!order && !deliveryConfirmed) return setError('Hãy tự xác nhận đơn đã giao thành công trước khi lưu.')
     if (!supabase || vnd === null || vnd <= 0) return setError('Nhập số tiền VND là số nguyên dương.')
+    const normalizedItems = itemDrafts.map((item) => {
+      const imageUrl = safeShopeeProductImageUrl(item.image_url)
+      return {
+        name: item.name.trim(),
+        variant: item.variant.trim() || null,
+        quantity: Number(item.quantity),
+        ...(imageUrl ? { image_url: imageUrl } : {}),
+      }
+    })
+    if (screenshotProvided && (!itemDraftEnabled || itemDrafts.length === 0)) return setError('Đơn nhập từ ảnh cần ít nhất một chi tiết sản phẩm. Hãy tự nhập tên và số lượng trước khi lưu.')
+    if (itemDraftEnabled && itemDrafts.some((item) => !item.name.trim() || !/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(Number(item.quantity)))) return setError('Mỗi sản phẩm cần có tên và số lượng nguyên dương.')
+    if (itemDraftEnabled && itemDrafts.some((item) => item.image_url?.trim() && !safeShopeeProductImageUrl(item.image_url))) return setError('Link ảnh chỉ hỗ trợ HTTPS từ down-vn.img.susercontent.com.')
     const enteredShopeeOrderUrl = shopeeOrderUrl.trim()
     const normalizedShopeeOrderUrl = validShopeeOrderUrl(enteredShopeeOrderUrl)
     if (enteredShopeeOrderUrl && !normalizedShopeeOrderUrl) return setError('Nhập link đơn hàng Shopee hợp lệ, ví dụ https://shopee.vn/user/purchase/order/248511385254562?type=3.')
     const cycleLabel = billingCycleLabel(placedAt)
     setSaving(true)
     try {
-    const cycle = await supabase.from('billing_cycles').select('id,status').eq('label', cycleLabel).maybeSingle()
-    if (cycle.error) { setSaving(false); return failCreate() }
-    if (cycle.data?.status === 'closed') { setSaving(false); return setError('Kỳ này đã khóa sổ, không thể thêm hoặc sửa đơn.') }
-    const range = billingCycleRange(cycleLabel)
-    let selectedCycle = cycle.data
-      ? { ...cycle.data, label: cycleLabel, ...range, status: cycle.data.status ?? 'open' }
-      : null
-    if (!selectedCycle) {
-      const insertedCycle = await supabase.from('billing_cycles').insert({ label: cycleLabel, ...range }).select('id,label,starts_on,ends_on,status').single()
-      if (insertedCycle.error || !insertedCycle.data?.id) { setSaving(false); return failCreate() }
-      selectedCycle = insertedCycle.data
-    }
-    const cycleId = selectedCycle.id
-    if (!cycleId) { setSaving(false); return failCreate() }
     if (order) {
-      const result = await supabase.rpc('update_order', { p_order_id: order.id, p_placed_at: placedAt, p_description: normalizedDescription, p_amount: vnd, p_billing_cycle_id: cycleId, p_notes: order.notes ?? null, p_shopee_order_url: normalizedShopeeOrderUrl })
+      const result = await supabase.rpc('update_order_for_delivery', {
+        p_order_id: order.id,
+        p_delivery_date: placedAt,
+        p_description: normalizedDescription,
+        p_amount: vnd,
+        p_notes: order.notes ?? null,
+        p_shopee_order_url: normalizedShopeeOrderUrl,
+      })
       setSaving(false)
       if (result.error) return setError('Không lưu được đơn hàng. Hãy kiểm tra dữ liệu và thử lại.')
       await onSaved()
       onClose()
       return
     }
-    const result = await supabase.from('orders').insert({ description: normalizedDescription, shopee_order_url: normalizedShopeeOrderUrl, amount: vnd, placed_at: placedAt, billing_cycle_id: cycleId }).select('id,placed_at,description,notes,shopee_order_url,amount,status,billing_cycle_id,deleted_at').single()
+    const itemSnapshot: OrderItemSnapshot | null = itemDraftEnabled
+      ? { schemaVersion: normalizedItems.some((item) => 'image_url' in item) ? 2 : 1, items: normalizedItems } as OrderItemSnapshot
+      : null
+    const result = await supabase.rpc('create_order_with_snapshot', {
+      p_delivery_date: placedAt,
+      p_description: normalizedDescription,
+      p_amount: vnd,
+      p_delivery_confirmed: true,
+      p_shopee_order_url: normalizedShopeeOrderUrl,
+      p_item_snapshot: itemSnapshot,
+    })
+    const created = result.data as (
+      | { result: 'duplicate'; order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'> }
+      | { result?: 'created'; order: Order; cycle: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' } }
+      | null
+    )
     setSaving(false)
-    if (result.error || !result.data?.id) return failCreate()
-    await onSaved(result.data as Order, { ...selectedCycle, status: 'open' })
+    if (!result.error && created?.result === 'duplicate') {
+      const existingOrder = created.order
+      if (!existingOrder?.id || !existingOrder.description || !existingOrder.placed_at || !onDuplicateOrder) return failCreate()
+      await onDuplicateOrder(existingOrder)
+      onClose()
+      return
+    }
+    if (result.error || !created || created.result === 'duplicate' || !created.order.id || !created.cycle.id) return failCreate()
+    await onSaved(created.order, created.cycle)
     onClose()
     } catch {
       setSaving(false)
@@ -1348,10 +1697,43 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     }
   }
   return <Dialog title={order ? 'Sửa Đơn Hàng' : 'Thêm Đơn Hàng'} onClose={onClose}><form className="form-stack" onSubmit={save}>
-    <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-    <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /></label>
-    <label><span className="label-title"><span className="label-copy">Ngày Giao</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields || saving} onChange={(event) => setPlacedAt(event.target.value)} /></label>
-    <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields || saving} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ''))} /></label>
+    <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} /></label>
+    <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng hiện chưa thể tự đọc dữ liệu đơn từ link. Có thể tải ảnh chi tiết để OCR gợi ý hoặc nhập thủ công.</span></label>
+    {!order && <section className="order-screenshot-ocr" aria-label="Đọc ảnh chụp đơn hàng trên thiết bị"><details>
+      <summary>Đọc ảnh chụp đơn hàng (tùy chọn)</summary>
+      <div className="order-screenshot-ocr-content">
+      <label className="order-screenshot-ocr-file">Chọn ảnh PNG, JPG hoặc WebP<input type="file" accept="image/png,image/jpeg,image/webp" disabled={screenshotOcrState === 'running' || saving} onChange={selectScreenshot} /></label>
+      <p className="hint">Ảnh được xử lý tạm thời ngay trên thiết bị. OCR chỉ gợi ý trường có nhãn rõ ràng; hãy đối chiếu và sửa trước khi lưu. Ảnh và văn bản OCR không được gửi lên máy chủ hoặc lưu vào đơn hàng.</p>
+      {screenshotOcrState === 'running' && <div className="order-screenshot-ocr-progress" role="status" aria-live="polite"><span>{screenshotOcrMessage}</span><progress aria-label="Tiến độ đọc ảnh" max="1" value={screenshotOcrProgress} /><button className="secondary-button compact" type="button" onClick={cancelScreenshotOcr}>Hủy đọc ảnh</button></div>}
+      {screenshotOcrState === 'error' && <p className="form-message" role="alert">{screenshotOcrMessage}</p>}
+      {screenshotOcrState === 'complete' && <>
+        <p className="order-screenshot-ocr-result" role="status">{screenshotOcrMessage}</p>
+        <p className="hint">{screenshotOcrReview}</p>
+        <label>Văn bản OCR để đối chiếu (không lưu)<textarea readOnly rows={5} value={screenshotOcrText} /></label>
+      </>}
+      </div>
+    </details></section>}
+    {!order && <label className="filter-option order-delivery-confirmation"><input type="checkbox" required checked={deliveryConfirmed} disabled={saving} onChange={(event) => setDeliveryConfirmed(event.target.checked)} /><span>Tôi đã tự kiểm tra trên Shopee và xác nhận đơn đã giao thành công</span></label>}
+    <label><span className="label-title"><span className="label-copy">Ngày Giao</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields || saving} onChange={(event) => { deliveryDateTouchedRef.current = true; setPlacedAt(event.target.value) }} /></label>
+    <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields || saving} onChange={(event) => { amountTouchedRef.current = true; setAmount(event.target.value.replace(/\D/g, '')) }} /></label>
+    {!order && <section className="order-items-editor" aria-label="Chi tiết sản phẩm đơn hàng">
+      {!itemDraftEnabled
+        ? <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDraftEnabled(true); setItemDrafts([{ name: '', variant: '', quantity: '1' }]) }}>+ Thêm chi tiết sản phẩm</button>
+        : <>
+          <div className="order-items-heading"><strong id="order-items-heading">Chi tiết sản phẩm</strong><button className="text-button" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDraftEnabled(false); setItemDrafts([]) }}>Bỏ chi tiết</button></div>
+          <p className="hint">Thông tin tham khảo; tổng tiền đơn hàng bên trên vẫn là số tiền dùng để tính dư nợ.</p>
+          {itemDrafts.map((item, index) => <fieldset className="order-item-draft" key={index}>
+            <legend>Sản phẩm {index + 1}</legend>
+            <OrderItemThumbnail name={item.name} imageUrl={item.image_url} />
+            <label>Tên sản phẩm<input aria-label={`Tên sản phẩm ${index + 1}`} required value={item.name} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row)) }} /></label>
+            <label>Phân loại (không bắt buộc)<input aria-label={`Phân loại sản phẩm ${index + 1}`} value={item.variant} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, variant: event.target.value } : row)) }} /></label>
+            <label>Số lượng<input aria-label={`Số lượng sản phẩm ${index + 1}`} required type="text" inputMode="numeric" value={item.quantity} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row)) }} /></label>
+            <label className="order-item-image-url">Link ảnh Shopee (không bắt buộc)<input aria-label={`Link ảnh sản phẩm ${index + 1}`} type="url" inputMode="url" placeholder="https://down-vn.img.susercontent.com/file/..." value={item.image_url ?? ''} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, image_url: event.target.value } : row)) }} /><span className="hint">Lưu URL ảnh được allowlist; không tải ảnh lên ShopeeLin.</span></label>
+            {itemDrafts.length > 1 && <button className="text-button order-item-remove" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.filter((_, rowIndex) => rowIndex !== index)) }}>Xóa sản phẩm {index + 1}</button>}
+          </fieldset>)}
+          <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => [...items, { name: '', variant: '', quantity: '1' }]) }}>+ Thêm sản phẩm</button>
+        </>}
+    </section>}
     <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : 'Lưu Đơn Hàng'}</button></form></Dialog>
 }
 
