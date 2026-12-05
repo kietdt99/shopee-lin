@@ -268,6 +268,62 @@ select { border: 1px solid #d6d3d1; border-radius: 11px; padding: 12px; backgrou
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 
+/* Keep the Viewer balances and their actions in the first phone viewport. */
+@media (max-width: 600px) {
+  .app-shell-viewer .viewer-sidebar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 8px;
+  }
+  .app-shell-viewer .viewer-sidebar > .brand-link { grid-column: 1; grid-row: 1; min-height: 34px; margin: 0; font-size: 1rem; }
+  .app-shell-viewer .viewer-sidebar > .brand-link .brand-mark { width: 28px; height: 28px; flex: 0 0 28px; font-size: .95rem; }
+  .app-shell-viewer .viewer-account-control { grid-column: 2; grid-row: 1; }
+  .app-shell-viewer .viewer-account-control > summary { min-height: 40px; gap: 6px; padding: 4px 6px; }
+  .app-shell-viewer .viewer-account-control > summary > img { width: 28px; height: 28px; flex-basis: 28px; }
+  .app-shell-viewer .viewer-account-control > summary strong { font-size: .76rem; }
+  .app-shell-viewer .viewer-account-control > summary small { font-size: .68rem; }
+  .app-shell-viewer .viewer-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .app-shell-viewer .viewer-tabs > .tab {
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 3px;
+    font-size: .76rem;
+  }
+  .app-shell-viewer .viewer-tabs > .tab svg { width: 16px; height: 16px; flex: 0 0 16px; }
+}
+
+@media (max-width: 520px) {
+  .app-shell-viewer .viewer-overview .v020-debt-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .app-shell-viewer .viewer-overview .v020-debt-card__content { gap: 5px; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__heading { gap: 6px; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 10px; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__title { font-size: .79rem; line-height: 1.25; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__amount,
+  .app-shell-viewer .viewer-overview .v020-debt-card--featured .v020-debt-card__amount { font-size: clamp(1.45rem, 7.5vw, 1.8rem); }
+  .app-shell-viewer .viewer-overview .v020-debt-card__support { font-size: .7rem; line-height: 1.28; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__progress { gap: 4px; margin-top: 1px; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__progress-copy { gap: 2px 5px; font-size: .67rem; line-height: 1.25; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__progress-track { height: 6px; }
+  .app-shell-viewer .viewer-overview .v020-debt-card__action { width: auto; min-height: 44px; padding: 8px 10px; border-radius: 11px; font-size: .76rem; }
+}
+
 .new-report-page { max-width: 920px; margin-inline: auto; }
 .new-report-shell { display: grid; gap: 18px; padding: 22px; border: 1px solid #e8dfdb; border-radius: 22px; background: #fff; box-shadow: 0 14px 36px rgba(42, 28, 24, .06); }
 .new-report-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 0 2px 16px; border-bottom: 1px solid #eee7e3; }

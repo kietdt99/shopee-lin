@@ -2295,7 +2295,7 @@ function ReportsPanel({orders,allocations,plans,cycles,outstanding,dataLoadedAt,
                     <span>Đã góp: {formatVnd(plan.total_paid)}</span>
                     <strong>Còn lại: {formatVnd(remaining)}</strong>
                   </div>
-                  <div className="new-report-progress" role="progressbar" aria-label={`Đã góp ${plan.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                  <div className="new-report-progress" role="progressbar" aria-label={`Đã góp ${plan.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-valuetext={`Đã góp ${formatVnd(plan.total_paid)} trên tổng ${formatVnd(plan.total_amount)}`}>
                     <span style={{ width: `${progress}%` }} />
                   </div>
                 </article>
