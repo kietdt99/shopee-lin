@@ -105,7 +105,7 @@ test('Admin extracts a synthetic transfer note from a QR centered in a decorated
   await expect(card.locator('.installment-qr-transfer-note')).toContainText(note)
   await expect(card.getByRole('button', { name: 'Lưu QR Cho Khoản Này' })).toBeEnabled()
   await expect(card.getByRole('img', { name: 'Xem trước QR S25 Ultra' })).toHaveAttribute('src', /^blob:/)
-  await expect(card.getByText('Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.')).toBeVisible()
+  await expect(card.getByText('Ảnh xem trước chưa được áp dụng. QR đang dùng chỉ đổi sau khi lưu thành công.')).toBeVisible()
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1366, height: 768 }]) {
     await page.setViewportSize(viewport)
@@ -234,7 +234,7 @@ test('Admin API save failure is announced and does not replace the active QR or 
 
   await expect(page.getByRole('alert')).toContainText('Không lưu được QR cho khoản này. Hãy thử lại.')
   await expect(card.getByRole('img', { name: 'Xem trước QR S25 Ultra' })).toHaveAttribute('src', /^blob:/)
-  await expect(card.getByText('Ảnh xem trước chưa được áp dụng; QR hiện tại chỉ đổi sau khi lưu thành công.')).toBeVisible()
+  await expect(card.getByText('Ảnh xem trước chưa được áp dụng. QR đang dùng chỉ đổi sau khi lưu thành công.')).toBeVisible()
   expect(mock.installmentSummary.find((plan) => plan.id === 'qr-ux-plan-s25')?.payment_qr_image_path).toBe('admin/s25-current.png')
   expect(mock.requests.filter((request) => request.path.includes('/rest/v1/rpc/update_installment_plan_qr'))).toHaveLength(1)
 })
