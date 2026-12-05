@@ -92,6 +92,55 @@ test('Viewer overview has no clipping or overlap across the v0.2.1 viewport matr
   }
 })
 
+test('Viewer first fold at 320x568 shows both debts and payment actions with direct detail navigation', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await mockSupabase(page, 'viewer', {
+    installmentSummary: [plans[0]],
+    cycles: [cycle],
+    orders: [{ id: 'v021-first-fold-order', description: 'Synthetic first-fold test order', placed_at: '2026-12-01', amount: 25_000, status: 'unpaid', billing_cycle_id: cycle.id }],
+  })
+  await signIn(page, 'viewer')
+
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng chính' })
+  await expect(navigation.getByRole('button', { name: 'Đơn Hàng', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Trả Góp', exact: true })).toBeVisible()
+  await expect(page.getByText('Xem chi tiết', { exact: false })).toHaveCount(0)
+
+  const cards = page.locator('.viewer-overview .v020-debt-card')
+  await expect(cards).toHaveCount(2)
+  const shopeeCard = cards.filter({ hasText: 'Dư nợ Shopee' })
+  const installmentCard = cards.filter({ hasText: 'S25 Ultra' })
+  await expect(shopeeCard).toContainText('25.000')
+  await expect(installmentCard).toContainText('18.000.000')
+  const shopeeAction = shopeeCard.getByRole('button', { name: 'Thanh Toán', exact: true })
+  const installmentAction = installmentCard.getByRole('button', { name: 'Thanh Toán', exact: true })
+  await expect(shopeeAction).toBeVisible()
+  await expect(installmentAction).toBeVisible()
+
+  const firstFoldGeometry = await page.evaluate(() => {
+    const selectors = [
+      '.viewer-overview .v020-debt-card--featured .v020-debt-card__amount',
+      '.viewer-overview .v020-debt-card--featured .v020-debt-card__action',
+      '.viewer-overview .v020-debt-card--installment .v020-debt-card__amount',
+      '.viewer-overview .v020-debt-card--installment .v020-debt-card__action',
+    ]
+    return selectors.map((selector) => {
+      const element = document.querySelector<HTMLElement>(selector)
+      if (!element) return { selector, missing: true, bottom: Number.POSITIVE_INFINITY }
+      const rect = element.getBoundingClientRect()
+      return { selector, missing: false, top: rect.top, bottom: rect.bottom, visible: rect.width > 0 && rect.height > 0 }
+    })
+  })
+  for (const item of firstFoldGeometry) {
+    expect(item.missing, `${item.selector} should exist`).toBe(false)
+    expect(item.visible, `${item.selector} should be visible`).toBe(true)
+    expect(item.top!, `${item.selector} should start within the initial viewport`).toBeGreaterThanOrEqual(0)
+    expect(item.bottom, `${item.selector} should fit within 320x568 without scrolling`).toBeLessThanOrEqual(568)
+  }
+  await page.screenshot({ path: testInfo.outputPath('viewer-first-fold-320x568.png') })
+})
+
 test('Viewer Orders and Installments stay within narrow and desktop layouts', async ({ page, expectNoHorizontalOverflow }, testInfo) => {
   await page.goto('/')
   await mockSupabase(page, 'viewer', {
