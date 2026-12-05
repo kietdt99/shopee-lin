@@ -5,6 +5,7 @@ Before changing application code, read `docs/product-spec.md`, `docs/decisions.m
 ## Working agreement
 
 - Use `main` as the integration branch. Build one application feature on one `feature/...` branch. Test-only infrastructure and QA changes use a `test/...` branch.
+- Resolve every pull request within 24 hours of opening by merging it once required checks/review pass, or closing it with the reason and any replacement PR linked. The owner monitors checks and review blockers; do not leave stale PRs open silently.
 - Production deploys only from immutable `release/vX.Y.Z` branches. Do not add features directly to a release branch.
 - Urgent production fixes follow [`docs/production-hotfix-process.md`](docs/production-hotfix-process.md); do not patch an already deployed release branch in place.
 - Do not commit `.env*` files containing real values, Supabase secrets, user credentials, or personal payment evidence.
