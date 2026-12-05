@@ -15,7 +15,7 @@ export function BrandLogo({ size = 'regular' }: BrandLogoProps) {
         aria-hidden="true"
       />
       <span className="shopeelin-brand__wordmark">
-        Shopee<span className="shopeelin-brand__accent">Lin</span>
+        <span className="shopeelin-brand__wordmark-text">Shopee<span className="shopeelin-brand__accent">Lin</span></span>
       </span>
     </span>
   )

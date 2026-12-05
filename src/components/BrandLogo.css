@@ -25,6 +25,7 @@
   gap: 3px;
 }
 
+.shopeelin-brand__wordmark-text { white-space: nowrap; }
 .shopeelin-brand__accent { color: #11796e; }
 
 .shopeelin-brand__wordmark::after {
