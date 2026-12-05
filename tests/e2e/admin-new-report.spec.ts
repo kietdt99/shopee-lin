@@ -56,7 +56,7 @@ test('Admin New Report previews current debt, nonzero cycles, active plans, and 
   await expect(email.getByText('Còn lại: 18.000.000 ₫')).toBeVisible()
   const installmentProgress = email.getByRole('progressbar', { name: 'Đã góp Samsung Galaxy S25 Ultra' })
   await expect(installmentProgress).toHaveAttribute('aria-valuenow', '17')
-  await expect(installmentProgress).toHaveAttribute('aria-valuetext', '3.599.000 ₫ / 21.599.000 ₫')
+  await expect(installmentProgress).toHaveAttribute('aria-valuetext', 'Đã góp 3.599.000 ₫ trên tổng 21.599.000 ₫')
   await expect(email.getByText('Headphones')).toHaveCount(0)
   await expect(email.getByRole('link', { name: 'Mở ShopeeLin để xem chi tiết' })).toHaveAttribute('href', /tab=installments/)
   await expect(page.getByRole('button', { name: 'Xuất Excel' })).toHaveCount(0)
