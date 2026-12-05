@@ -2,7 +2,7 @@ name: E2E Daily
 
 on:
   schedule:
-    - cron: "5 3 * * *"
+    - cron: "5 0 * * *"
       timezone: "Asia/Ho_Chi_Minh"
   workflow_dispatch:
 
