@@ -293,8 +293,9 @@ test('Viewer cannot open payment settings and sees only the QR image and saved n
   await mockSupabase(page, 'viewer', { orders: [order], paymentSettings: { singleton: true, note, qr_image_path: 'admin/payment-qr.svg', updated_at: '', updated_by: null } })
   await page.goto('/?tab=payment-settings')
   await signIn(page, 'viewer')
-  await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
-  await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
+  const viewerNavigation = page.getByRole('navigation', { name: 'Điều hướng' })
+  await expect(viewerNavigation.getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
+  await expect(viewerNavigation.getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
   await expect(page).toHaveURL(appRootUrl(page))
   await page.getByRole('button', { name: 'Thanh Toán', exact: true }).click()
   const paymentDialog = page.getByRole('dialog', { name: 'Thanh toán' })
@@ -1452,8 +1453,9 @@ test('Viewer cannot open either Admin-only tab through a crafted URL', async ({ 
 
   const expectSafeOverview = async () => {
     await expect(page.getByRole('button', { name: 'Tổng Quan', exact: true })).toHaveClass(/active/)
-    await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
-    await expect(page.locator('.viewer-detail-links').getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
+    const viewerNavigation = page.getByRole('navigation', { name: 'Điều hướng' })
+    await expect(viewerNavigation.getByRole('button', { name: 'Tài Khoản', exact: true })).toHaveCount(0)
+    await expect(viewerNavigation.getByRole('button', { name: 'Thanh Toán', exact: true })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Quản Lý Tài Khoản' })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Thiết Lập Thanh Toán' })).toHaveCount(0)
     await expect(page).toHaveURL((url) =>
