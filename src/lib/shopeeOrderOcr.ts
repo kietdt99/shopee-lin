@@ -39,16 +39,24 @@ function dateValues(line: string) {
 }
 
 const deliveredLabels = [
+  'da giao hang',
   'da giao hang thanh cong',
+  'da giao thanh cong',
+  'don hang da giao thanh cong',
+  'don hang da duoc giao',
+  'don hang da nhan hang',
   'giao hang thanh cong',
   'da nhan hang',
+  'da nhan duoc hang',
+  'don hang da nhan duoc hang',
   'ngay giao hang thanh cong',
   'ngay nhan hang',
 ]
 
 function isDeliveredAnchor(line: string) {
   const normalized = normalizeLabel(line).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
-  return deliveredLabels.some((label) => normalized === label || normalized.startsWith(`${label} `) || normalized.startsWith(`${label}:`))
+  if (/\b(?:chua|khong|dang|cho|se)\b/u.test(normalized)) return false
+  return deliveredLabels.some((label) => normalized.includes(label))
 }
 
 function findDeliveryDate(lines: string[]) {
@@ -57,7 +65,7 @@ function findDeliveryDate(lines: string[]) {
     if (!isDeliveredAnchor(lines[index])) continue
     const adjacent = [lines[index]]
     for (const neighbor of [lines[index + 1] ?? '', lines[index - 1] ?? '']) {
-      if (/^\s*(?:ngay\s*[:：]?\s*)?\d{1,2}[./-]\d{1,2}[./-]\d{4}\s*$/iu.test(normalizeLabel(neighbor))) adjacent.push(neighbor)
+      if (/^\s*(?:\d{1,2}:\d{2}\s+)?(?:ngay\s*[:：]?\s*)?\d{1,2}[./-]\d{1,2}[./-]\d{4}\s*$/iu.test(normalizeLabel(neighbor))) adjacent.push(neighbor)
     }
     for (const line of adjacent) {
       for (const date of dateValues(line)) candidates.add(date)
@@ -85,10 +93,18 @@ function parseVndAmount(value: string) {
   return amounts
 }
 
+function stripVndAmounts(value: string) {
+  return value
+    .replace(/(?<!\d)\d{1,3}(?:[.,]\d{3})+(?:\s*(?:₫|đ|d|vnd))?/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 const payableLabels = [
   /^tong thanh toan\s*[:\-]?\s*(.*)$/,
   /^tong tien thanh toan\s*[:\-]?\s*(.*)$/,
   /^so tien thanh toan\s*[:\-]?\s*(.*)$/,
+  /^thanh tien\s*[:\-]?\s*(.*)$/,
 ]
 
 function findPayableAmount(lines: string[]) {
@@ -114,35 +130,52 @@ function findPayableAmount(lines: string[]) {
 }
 
 function parseItems(lines: string[]) {
-  const titleIndexes = lines
-    .map((line, index) => ({ line, index }))
-    .filter(({ line }) => /^ten san pham\s*[:：]/i.test(normalizeLabel(line)))
-  if (!titleIndexes.length) return { items: null, ambiguous: false }
+  const quantityRows = lines.flatMap((line, index) => {
+    const normalized = normalizeLabel(line)
+    const labeled = normalized.match(/^so luong\s*[:：]\s*([1-9]\d*)\s*$/i)
+    const compact = normalized.match(/^x\s*([1-9]\d*)\s*$/i)
+    const match = labeled ?? compact
+    if (!match) return []
+    const quantity = Number(match[1])
+    return Number.isSafeInteger(quantity) ? [{ index, quantity }] : []
+  })
+  if (!quantityRows.length) return { items: null, ambiguous: false }
 
+  const ignoredLinePrefixes = [
+    'chat', 'xem shop', 'sieu thi', 'cua hang', 'ma don hang', 'ngay dat hang', 'ngay giao hang du kien',
+    'da giao hang', 'don hang da giao', 'trang thai don hang', 'dia chi nhan hang',
+    'nguoi nhan', 'phuong thuc thanh toan', 'thong tin thanh toan', 'tong tien hang',
+    'tong thanh toan', 'tong tien thanh toan', 'so tien thanh toan', 'thanh tien',
+    'phi van chuyen', 'voucher', 'giam gia', 'su dung xu', 'shop',
+  ]
+  const isIgnoredProductLine = (line: string) => {
+    const normalized = normalizeLabel(line).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+    return ignoredLinePrefixes.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix} `))
+      || deliveredLabels.some((label) => normalized.includes(label))
+      || /^\d{1,2}[./-]\d{1,2}[./-]\d{4}$/u.test(normalized)
+      || /^https?:\/\//iu.test(line)
+      || stripVndAmounts(line).length === 0
+  }
   const items: ShopeeOrderOcrItem[] = []
-  for (let itemIndex = 0; itemIndex < titleIndexes.length; itemIndex += 1) {
-    const { line: titleLine, index: titleIndex } = titleIndexes[itemIndex]
-    const nextTitleIndex = titleIndexes[itemIndex + 1]?.index ?? lines.length
-    const block = lines.slice(titleIndex, nextTitleIndex)
-    const name = titleLine.replace(/^[^:：]+[:：]\s*/, '').trim()
-    if (!name) return { items: null, ambiguous: true }
-
-    const variants = block.flatMap((row) => {
+  let blockStart = 0
+  for (const quantityRow of quantityRows) {
+    const block = lines.slice(blockStart, quantityRow.index)
+    blockStart = quantityRow.index + 1
+    const explicitTitleIndex = block.findIndex((row) => /^ten san pham\s*[:：]/i.test(normalizeLabel(row)))
+    const productRows = explicitTitleIndex >= 0 ? block.slice(explicitTitleIndex) : block
+    const variants = productRows.flatMap((row) => {
       if (!/^phan loai hang\s*[:：]/i.test(normalizeLabel(row))) return []
-      const value = row.replace(/^[^:：]+[:：]\s*/, '').trim()
+      const value = stripVndAmounts(row.replace(/^[^:：]+[:：]\s*/, ''))
       return value ? [value] : []
     })
-    const quantities = block.flatMap((row) => {
-      const normalized = normalizeLabel(row)
-      const labeled = normalized.match(/^so luong\s*[:：]\s*([1-9]\d*)\s*$/i)
-      const compact = normalized.match(/(?:^|\s)x\s*([1-9]\d*)\s*$/i)
-      const match = labeled ?? compact
-      if (!match) return []
-      const quantity = Number(match[1])
-      return Number.isSafeInteger(quantity) ? [quantity] : []
-    })
-    if (variants.length > 1 || quantities.length !== 1) return { items: null, ambiguous: true }
-    items.push({ name, variant: variants[0] ?? null, quantity: quantities[0] })
+    const titles = productRows
+      .filter((row) => !/^phan loai hang\s*[:：]/i.test(normalizeLabel(row)))
+      .filter((row) => !isIgnoredProductLine(row))
+      .map((row) => stripVndAmounts(/^ten san pham\s*[:：]/i.test(normalizeLabel(row)) ? row.replace(/^[^:：]+[:：]\s*/, '') : row))
+      .filter(Boolean)
+    const name = titles.join(' ').replace(/\s+/g, ' ').trim()
+    if (!name || variants.length > 1) return { items: null, ambiguous: true }
+    items.push({ name, variant: variants[0] ?? null, quantity: quantityRow.quantity })
   }
 
   const description = items.map((item) => `${item.name}${item.variant ? ` (${item.variant})` : ''} ×${item.quantity}`).join('; ')

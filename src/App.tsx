@@ -33,6 +33,36 @@ function createOrderIdempotencyKey() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+const pendingAddOrderIdempotencyStorageKey = 'shopeelin.pending-add-order-idempotency.v1'
+
+function readPendingAddOrderIdempotencyKey(): string | null {
+  try {
+    const key = window.sessionStorage.getItem(pendingAddOrderIdempotencyStorageKey)
+    return key && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key) ? key : null
+  } catch {
+    return null
+  }
+}
+
+function persistPendingAddOrderIdempotencyKey(key: string): boolean {
+  try {
+    window.sessionStorage.setItem(pendingAddOrderIdempotencyStorageKey, key)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function clearPendingAddOrderIdempotencyKey(expectedKey: string) {
+  try {
+    if (window.sessionStorage.getItem(pendingAddOrderIdempotencyStorageKey) === expectedKey) {
+      window.sessionStorage.removeItem(pendingAddOrderIdempotencyStorageKey)
+    }
+  } catch {
+    // A stale marker is safer than deleting an unknown session value.
+  }
+}
+
 type InstallmentPlanWithQr = InstallmentPlan & { payment_qr_image_path: string | null }
 type InstallmentQrLoadState = { status: 'missing' | 'loading' | 'error'; url: '' } | { status: 'ready'; url: string }
 type InstallmentQrNoteState = QrTransferNoteResult | { status: 'loading'; note: '' }
@@ -1371,19 +1401,19 @@ function OrdersPanel({ orders, allocations, cycles, isAdmin, onUpdated, onCreate
 }
 
 function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onCreateFailure, onDuplicateOrder }: { order?: Order; lockFinancialFields?: boolean; onClose: () => void; onSaved: (savedOrder?: Order, cycle?: { id: string; label: string; starts_on: string; ends_on: string; status: 'open' }) => Promise<void> | void; onCreateFailure?: (message?: string) => void; onDuplicateOrder?: (order: Pick<Order, 'id' | 'placed_at' | 'description' | 'billing_cycle_id'>) => Promise<void> | void }) {
+  const [pendingKeyRecovery, setPendingKeyRecovery] = useState<string | null>(() => order ? null : readPendingAddOrderIdempotencyKey())
+  const [pendingOrdersChecked, setPendingOrdersChecked] = useState(false)
   const idempotencyKeyRef = useRef<{ key: string; payloadFingerprint: string | null } | null>(null)
-  if (!order && !idempotencyKeyRef.current) idempotencyKeyRef.current = { key: createOrderIdempotencyKey(), payloadFingerprint: null }
+  if (!order && !idempotencyKeyRef.current) idempotencyKeyRef.current = { key: pendingKeyRecovery ?? createOrderIdempotencyKey(), payloadFingerprint: null }
   const [description, setDescription] = useState(order?.description ?? '')
   const [shopeeOrderUrl, setShopeeOrderUrl] = useState(order?.shopee_order_url ?? '')
   const [amount, setAmount] = useState(order ? String(order.amount) : '')
   const [placedAt, setPlacedAt] = useState(order?.placed_at ?? today)
-  const [itemDraftEnabled, setItemDraftEnabled] = useState(false)
-  const [itemDrafts, setItemDrafts] = useState<Array<{ name: string; variant: string; quantity: string; image_url?: string }>>([])
+  const [itemDrafts, setItemDrafts] = useState<Array<{ name: string; variant: string; quantity: string; image_url?: string }>>(() => order ? [] : [{ name: '', variant: '', quantity: '1' }])
   const [screenshotOcrState, setScreenshotOcrState] = useState<'idle' | 'running' | 'complete' | 'error'>('idle')
   const [screenshotOcrProgress, setScreenshotOcrProgress] = useState(0)
   const [screenshotOcrMessage, setScreenshotOcrMessage] = useState('')
   const [screenshotOcrText, setScreenshotOcrText] = useState('')
-  const [screenshotProvided, setScreenshotProvided] = useState(false)
   const [deliveryConfirmed, setDeliveryConfirmed] = useState(false)
   const [screenshotOcrReview, setScreenshotOcrReview] = useState('')
   const screenshotOcrRunRef = useRef(0)
@@ -1405,6 +1435,18 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       return
     }
     onClose()
+  }
+  const resolvePendingKey = (resolution: 'order-found' | 'order-not-found') => {
+    if (!pendingKeyRecovery || !pendingOrdersChecked) return
+    clearPendingAddOrderIdempotencyKey(pendingKeyRecovery)
+    setPendingKeyRecovery(null)
+    setPendingOrdersChecked(false)
+    if (resolution === 'order-found') {
+      onClose()
+      return
+    }
+    idempotencyKeyRef.current = { key: createOrderIdempotencyKey(), payloadFingerprint: null }
+    setError('Yêu cầu cũ đã được gỡ sau khi kiểm tra danh sách. Hãy rà soát thông tin trước khi lưu yêu cầu mới.')
   }
   useEffect(() => () => {
     screenshotOcrRunRef.current += 1
@@ -1433,7 +1475,6 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     setScreenshotOcrProgress(0)
     setScreenshotOcrMessage('')
     setScreenshotOcrText('')
-    setScreenshotProvided(false)
     setDeliveryConfirmed(false)
     setScreenshotOcrReview('')
   }
@@ -1587,12 +1628,10 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       }
       if (!itemDraftTouchedRef.current) {
         if (mapping.items?.length) {
-          setItemDraftEnabled(true)
           setItemDrafts(mapping.items.map((item) => ({ name: item.name, variant: item.variant ?? '', quantity: String(item.quantity) })))
           suggested.push('chi tiết sản phẩm')
         } else {
-          setItemDraftEnabled(false)
-          setItemDrafts([])
+          setItemDrafts([{ name: '', variant: '', quantity: '1' }])
           needsManualReview.push(mapping.ambiguous.items ? 'chi tiết sản phẩm (thiếu hoặc mâu thuẫn dữ liệu)' : 'chi tiết sản phẩm (không có nhãn rõ ràng)')
         }
       }
@@ -1631,10 +1670,8 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       if (!deliveryDateTouchedRef.current) setPlacedAt('')
       if (!amountTouchedRef.current) setAmount('')
       if (!itemDraftTouchedRef.current) {
-        setItemDraftEnabled(false)
-        setItemDrafts([])
+        setItemDrafts([{ name: '', variant: '', quantity: '1' }])
       }
-      setScreenshotProvided(true)
       setDeliveryConfirmed(false)
       void readScreenshotLocally(file)
     }
@@ -1664,9 +1701,8 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         ...(imageUrl ? { image_url: imageUrl } : {}),
       }
     })
-    if (screenshotProvided && (!itemDraftEnabled || itemDrafts.length === 0)) return setError('Đơn nhập từ ảnh cần ít nhất một chi tiết sản phẩm. Hãy tự nhập tên và số lượng trước khi lưu.')
-    if (itemDraftEnabled && itemDrafts.some((item) => !item.name.trim() || !/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(Number(item.quantity)))) return setError('Mỗi sản phẩm cần có tên và số lượng nguyên dương.')
-    if (itemDraftEnabled && itemDrafts.some((item) => item.image_url?.trim() && !safeShopeeProductImageUrl(item.image_url))) return setError('Link ảnh chỉ hỗ trợ HTTPS từ down-vn.img.susercontent.com.')
+    if (itemDrafts.length === 0 || itemDrafts.some((item) => !item.name.trim() || !/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(Number(item.quantity)))) return setError('Mỗi đơn hàng cần ít nhất một sản phẩm có tên và số lượng nguyên dương.')
+    if (itemDrafts.some((item) => item.image_url?.trim() && !safeShopeeProductImageUrl(item.image_url))) return setError('Link ảnh chỉ hỗ trợ HTTPS từ down-vn.img.susercontent.com.')
     const enteredShopeeOrderUrl = shopeeOrderUrl.trim()
     const normalizedShopeeOrderUrl = validShopeeOrderUrl(enteredShopeeOrderUrl)
     if (enteredShopeeOrderUrl && !normalizedShopeeOrderUrl) return setError('Nhập link đơn hàng Shopee hợp lệ, ví dụ https://shopee.vn/user/purchase/order/248511385254562?type=3.')
@@ -1689,9 +1725,7 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
       onClose()
       return
     }
-    const itemSnapshot: OrderItemSnapshot | null = itemDraftEnabled
-      ? { schemaVersion: normalizedItems.some((item) => 'image_url' in item) ? 2 : 1, items: normalizedItems } as OrderItemSnapshot
-      : null
+    const itemSnapshot: OrderItemSnapshot = { schemaVersion: 2, items: normalizedItems }
     const payloadFingerprint = JSON.stringify({
       deliveryDate: placedAt,
       description: normalizedDescription,
@@ -1711,12 +1745,18 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         payloadFingerprint,
       }
     }
+    const idempotencyKey = idempotencyKeyRef.current!.key
+    if (!persistPendingAddOrderIdempotencyKey(idempotencyKey)) {
+      setSaving(false)
+      return setError('Không thể lưu mã yêu cầu trong phiên trình duyệt. Hãy bật bộ nhớ phiên rồi thử lại để tránh tạo đơn trùng.')
+    }
+    setPendingKeyRecovery(idempotencyKey)
     const result = await supabase.rpc('create_order_with_snapshot', {
       p_delivery_date: placedAt,
       p_description: normalizedDescription,
       p_amount: vnd,
       p_delivery_confirmed: true,
-      p_idempotency_key: idempotencyKeyRef.current!.key,
+      p_idempotency_key: idempotencyKey,
       p_shopee_order_url: normalizedShopeeOrderUrl,
       p_item_snapshot: itemSnapshot,
     })
@@ -1734,11 +1774,17 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
         setError('Chưa xác định được kết quả lần lưu. Hãy kiểm tra kết nối rồi bấm Lưu lại; yêu cầu sẽ dùng cùng một mã để tránh tạo trùng.')
         return
       }
+      if (!isIdempotencyConflict) {
+        clearPendingAddOrderIdempotencyKey(idempotencyKey)
+        setPendingKeyRecovery(null)
+      }
       return failCreate(isIdempotencyConflict
         ? 'Dữ liệu đã thay đổi sau một lần lưu chưa xác định. Hãy tải lại danh sách để kiểm tra đơn trước khi nhập lại.'
         : 'Thêm đơn hàng không thành công, vui lòng thử lại.')
     }
     if (created?.result === 'duplicate') {
+      clearPendingAddOrderIdempotencyKey(idempotencyKey)
+      setPendingKeyRecovery(null)
       const existingOrder = created.order
       if (!existingOrder?.id || !existingOrder.description || !existingOrder.placed_at || !onDuplicateOrder) return failCreate()
       await onDuplicateOrder(existingOrder)
@@ -1752,6 +1798,8 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     }
     setUncertainSubmission(false)
     await onSaved(created.order, created.cycle)
+    clearPendingAddOrderIdempotencyKey(idempotencyKey)
+    setPendingKeyRecovery(null)
     onClose()
     } catch {
       setSaving(false)
@@ -1761,6 +1809,14 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
   }
   return <Dialog title={order ? 'Sửa Đơn Hàng' : 'Thêm Đơn Hàng'} onClose={handleDialogClose}><form className="form-stack" onSubmit={save}>
     <fieldset className="order-form-fields" disabled={saving || uncertainSubmission}>
+    {!order && pendingKeyRecovery && <section className="order-pending-recovery" aria-label="Khôi phục lần lưu đơn hàng trước">
+      <p>Phiên trước có lần lưu chưa xác định. Nếu nhập lại đúng thông tin, ứng dụng sẽ dùng lại mã yêu cầu để kiểm tra và tránh tạo đơn trùng.</p>
+      <label className="filter-option"><input type="checkbox" checked={pendingOrdersChecked} onChange={(event) => setPendingOrdersChecked(event.target.checked)} /><span>Tôi đã kiểm tra danh sách Đơn Hàng trước khi xử lý yêu cầu cũ</span></label>
+      <div className="order-pending-recovery-actions">
+        <button className="secondary-button compact" type="button" disabled={!pendingOrdersChecked} onClick={() => resolvePendingKey('order-found')}>Đã thấy đơn đã lưu</button>
+        <button className="secondary-button compact" type="button" disabled={!pendingOrdersChecked} onClick={() => resolvePendingKey('order-not-found')}>Không thấy đơn, tạo yêu cầu mới</button>
+      </div>
+    </section>}
     <label><span className="label-title"><span className="label-copy">Mô Tả Đơn Hàng</span><span className="required-marker" aria-hidden="true">*</span></span><input required value={description} onChange={(event) => { descriptionTouchedRef.current = true; setDescription(event.target.value) }} /></label>
     <label>Đơn Hàng Shopee (Không Bắt Buộc)<input type="url" value={shopeeOrderUrl} onChange={(event) => setShopeeOrderUrl(event.target.value)} placeholder="https://shopee.vn/user/purchase/order/248511385254562?type=3" /><span className="hint">Link chỉ được lưu làm tham chiếu; ứng dụng hiện chưa thể tự đọc dữ liệu đơn từ link. Có thể tải ảnh chi tiết để OCR gợi ý hoặc nhập thủ công.</span></label>
     {!order && <section className="order-screenshot-ocr" aria-label="Đọc ảnh chụp đơn hàng trên thiết bị"><details>
@@ -1781,22 +1837,18 @@ function OrderDialog({ order, lockFinancialFields = false, onClose, onSaved, onC
     <label><span className="label-title"><span className="label-copy">Ngày Giao</span><span className="required-marker" aria-hidden="true">*</span></span><input required type="date" value={placedAt} disabled={lockFinancialFields || saving} onChange={(event) => { deliveryDateTouchedRef.current = true; setPlacedAt(event.target.value) }} /></label>
     <label><span className="label-title"><span className="label-copy">Số Tiền (VND)</span><span className="required-marker" aria-hidden="true">*</span></span><input required inputMode="numeric" value={amount} disabled={lockFinancialFields || saving} onChange={(event) => { amountTouchedRef.current = true; setAmount(event.target.value.replace(/\D/g, '')) }} /></label>
     {!order && <section className="order-items-editor" aria-label="Chi tiết sản phẩm đơn hàng">
-      {!itemDraftEnabled
-        ? <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDraftEnabled(true); setItemDrafts([{ name: '', variant: '', quantity: '1' }]) }}>+ Thêm chi tiết sản phẩm</button>
-        : <>
-          <div className="order-items-heading"><strong id="order-items-heading">Chi tiết sản phẩm</strong><button className="text-button" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDraftEnabled(false); setItemDrafts([]) }}>Bỏ chi tiết</button></div>
-          <p className="hint">Thông tin tham khảo; tổng tiền đơn hàng bên trên vẫn là số tiền dùng để tính dư nợ.</p>
-          {itemDrafts.map((item, index) => <fieldset className="order-item-draft" key={index}>
-            <legend>Sản phẩm {index + 1}</legend>
-            <OrderItemThumbnail name={item.name} imageUrl={item.image_url} />
-            <label>Tên sản phẩm<input aria-label={`Tên sản phẩm ${index + 1}`} required value={item.name} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row)) }} /></label>
-            <label>Phân loại (không bắt buộc)<input aria-label={`Phân loại sản phẩm ${index + 1}`} value={item.variant} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, variant: event.target.value } : row)) }} /></label>
-            <label>Số lượng<input aria-label={`Số lượng sản phẩm ${index + 1}`} required type="text" inputMode="numeric" value={item.quantity} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row)) }} /></label>
-            <label className="order-item-image-url">Link ảnh Shopee (không bắt buộc)<input aria-label={`Link ảnh sản phẩm ${index + 1}`} type="url" inputMode="url" placeholder="https://down-vn.img.susercontent.com/file/..." value={item.image_url ?? ''} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, image_url: event.target.value } : row)) }} /><span className="hint">Lưu URL ảnh được allowlist; không tải ảnh lên ShopeeLin.</span></label>
-            {itemDrafts.length > 1 && <button className="text-button order-item-remove" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.filter((_, rowIndex) => rowIndex !== index)) }}>Xóa sản phẩm {index + 1}</button>}
-          </fieldset>)}
-          <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => [...items, { name: '', variant: '', quantity: '1' }]) }}>+ Thêm sản phẩm</button>
-        </>}
+      <div className="order-items-heading"><strong id="order-items-heading">Chi tiết sản phẩm <span className="required-marker" aria-hidden="true">*</span></strong></div>
+      <p className="hint">Thêm ít nhất một sản phẩm. Tổng tiền đơn hàng bên trên vẫn là số tiền dùng để tính dư nợ.</p>
+      {itemDrafts.map((item, index) => <fieldset className="order-item-draft" key={index}>
+        <legend>Sản phẩm {index + 1}</legend>
+        <OrderItemThumbnail name={item.name} imageUrl={item.image_url} />
+        <label>Tên sản phẩm<input aria-label={`Tên sản phẩm ${index + 1}`} required value={item.name} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row)) }} /></label>
+        <label>Phân loại (không bắt buộc)<input aria-label={`Phân loại sản phẩm ${index + 1}`} value={item.variant} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, variant: event.target.value } : row)) }} /></label>
+        <label>Số lượng<input aria-label={`Số lượng sản phẩm ${index + 1}`} required type="text" inputMode="numeric" value={item.quantity} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: event.target.value } : row)) }} /></label>
+        <label className="order-item-image-url">Link ảnh Shopee (không bắt buộc)<input aria-label={`Link ảnh sản phẩm ${index + 1}`} type="url" inputMode="url" placeholder="https://down-vn.img.susercontent.com/file/..." value={item.image_url ?? ''} disabled={saving} onChange={(event) => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.map((row, rowIndex) => rowIndex === index ? { ...row, image_url: event.target.value } : row)) }} /><span className="hint">Lưu URL ảnh được allowlist; không tải ảnh lên ShopeeLin.</span></label>
+        {itemDrafts.length > 1 && <button className="text-button order-item-remove" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => items.filter((_, rowIndex) => rowIndex !== index)) }}>Xóa sản phẩm {index + 1}</button>}
+      </fieldset>)}
+      <button className="secondary-button compact" type="button" disabled={saving} onClick={() => { itemDraftTouchedRef.current = true; setItemDrafts((items) => [...items, { name: '', variant: '', quantity: '1' }]) }}>+ Thêm sản phẩm</button>
     </section>}
     </fieldset>
     <p className="required-note"><span aria-hidden="true">*</span> Trường bắt buộc</p>{lockFinancialFields && <p className="hint">Đơn đã có phân bổ thanh toán nên ngày giao và số tiền được khóa để giữ đúng lịch sử.</p>}{error && <p className="form-message" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={saving}>{saving ? 'Đang Lưu…' : uncertainSubmission ? 'Thử Lưu Lại An Toàn' : 'Lưu Đơn Hàng'}</button></form></Dialog>
