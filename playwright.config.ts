@@ -132,6 +132,7 @@ export default defineConfig({
       env: {
         VITE_SUPABASE_URL: 'https://playwright-test.supabase.co',
         VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_playwright_test_key',
+        VITE_LOCAL_LOGIN_SHORTCUTS: 'false',
         VITE_PAYEE_NAME: '',
         VITE_PAYEE_ACCOUNT: '',
         VITE_PAYEE_BANK: 'TPB',

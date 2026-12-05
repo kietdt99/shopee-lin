@@ -217,7 +217,7 @@ The local API check above is evidence for the named local operations only. Produ
 
 ### v0.2.1 Viewer navigation and per-plan QR mocked coverage
 
-- [x] Viewer Overview keeps compact navigation and exposes Orders and Installments through **Xem chi tiết**; Reports and other Admin-only navigation remain absent for Viewer. A direct Viewer `?tab=reports` request redirects to Orders; Admin Reports remain accessible.
+- [x] Viewer Overview uses direct Orders and Installments navigation without an expandable “Xem chi tiết” section; Reports and other Admin-only navigation remain absent for Viewer. A direct Viewer `?tab=reports` request redirects to Orders; Admin Reports remain accessible.
 - [x] Mocked Viewer plans use unrelated names and stable IDs. Each positive-balance plan opens the QR object mapped to that plan ID; fixed QR amount **1,800,000 VND** is shown separately from remaining balance at 1,800,000, 1,799,999, and 1 VND. The app warns and states it will not auto-reconcile the difference only when remaining is positive and less than 1,800,000; no warning appears at 1,800,000 or zero. A zero-balance plan has no payment action.
 - [x] Missing plan QR is called out in Overview and Installments; the Viewer cannot launch a QR dialog without a configured image.
 - [x] Configured QR paths with transient/persistent Storage signing errors and a malformed success response without a signed URL remain distinct from missing QR. Retry requests a new signed URL, a successful retry renders the right image, and failed retries retain a clear error/retry state.
