@@ -8,6 +8,7 @@ import { parseVndInput } from './lib/vnd'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { ProfileAvatar } from './ProfileAvatar'
 import defaultAvatar from './avatar-default.svg'
+import shopeeLinLotusLogo from './assets/shopeelin-lotus.svg'
 import type { InstallmentPlan, Order, Payment, PaymentSettings, Profile } from './types'
 import { DebtSummaryCard } from './components/v020/DebtSummaryCard'
 import { DebtSummaryGrid } from './components/v020/DebtSummaryGrid'
@@ -407,7 +408,8 @@ export default function App() {
     <main className={`app-shell${isAdmin ? '' : ' app-shell-viewer'}`} aria-busy={loading}>
       <aside className={`sidebar${isAdmin ? '' : ' viewer-sidebar'}`}>
         <button className="brand-link" type="button" onClick={() => navigateToTab('overview')}>
-          <span className="brand-mark" aria-hidden="true">S</span><span>ShopeeLin</span>
+          <img className="brand-mark" src={shopeeLinLotusLogo} alt="" aria-hidden="true" />
+          <span className="brand-wordmark"><span>Shopee<span className="brand-wordmark-accent">Lin</span></span></span>
         </button>
         {isAdmin ? <nav className="tabs" aria-label="Điều hướng">
           <TabButton active={tab === 'overview'} onClick={() => navigateToTab('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
@@ -479,7 +481,7 @@ function ConfigurationNotice() {
 function LoadingScreen() {
   return (
     <main className="loading-screen" role="status" aria-label="Đang tải ShopeeLin">
-      <span className="loading-spinner" aria-hidden="true"><span className="brand-mark">S</span></span>
+      <span className="loading-spinner" aria-hidden="true"><img className="brand-mark" src={shopeeLinLotusLogo} alt="" /></span>
       <span className="loading-caption">Đang chuẩn bị ShopeeLin</span>
     </main>
   )
@@ -509,8 +511,8 @@ function Login({ email, password, message, localAccounts, onLoginAsLocal, onEmai
     <main className="centered">
       <section className="auth-card">
         <h1 className="login-brand">
-          <span className="brand-mark" aria-hidden="true">S</span>
-          <span>ShopeeLin</span>
+          <img className="brand-mark" src={shopeeLinLotusLogo} alt="" aria-hidden="true" />
+          <span className="brand-wordmark"><span>Shopee<span className="brand-wordmark-accent">Lin</span></span></span>
         </h1>
         <form onSubmit={onSubmit}>
           <div className="auth-field">
