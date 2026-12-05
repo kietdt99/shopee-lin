@@ -62,6 +62,12 @@ async function applyAllOrderCycles(page: Page) {
   await page.getByRole('button', { name: 'Áp Dụng Bộ Lọc' }).click()
 }
 
+async function completeRequiredOrderDraft(dialog: Locator, itemName: string) {
+  await dialog.getByLabel('Tên sản phẩm 1').fill(itemName)
+  await dialog.getByLabel('Số lượng sản phẩm 1').fill('1')
+  await dialog.getByRole('checkbox', { name: 'Tôi đã tự kiểm tra trên Shopee và xác nhận đơn đã giao thành công' }).check()
+}
+
 async function waitForAnimationsToFinish(page: Page) {
   await page.locator('.cycle-filter-select .filter-select-menu').evaluate(async (menu) => {
     await Promise.all(menu.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
@@ -834,12 +840,14 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
     await dialog.getByLabel('Mô Tả Đơn Hàng').fill(item.description)
     await dialog.getByLabel('Ngày Giao').fill(item.date)
     await dialog.getByLabel('Số Tiền (VND)').fill('120000')
+    await completeRequiredOrderDraft(dialog, item.description)
     await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
     await expect(page.getByText(item.description)).toBeVisible()
   }
 
-  const inserted = mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/orders')
-  expect(inserted.map((request) => [request.body.placed_at, request.body.billing_cycle_id])).toEqual([
+  const inserted = mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot')
+  expect(inserted.map((request) => request.body.p_delivery_date)).toEqual(['2026-05-20', '2026-05-21', '2026-12-21'])
+  expect(mock.orders.map((order) => [order.placed_at, order.billing_cycle_id])).toEqual([
     ['2026-05-20', mayCycle.id],
     ['2026-05-21', juneCycle.id],
     ['2026-12-21', januaryCycle.id],
@@ -856,8 +864,8 @@ test('Admin creates and edits orders on the 20th/21st cycle boundary', async ({ 
   await editDialog.getByLabel('Số Tiền (VND)').fill('135000')
   await editDialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
   await expect(mayRow.getByText('135.000')).toBeVisible()
-  const update = mock.requests.find((request) => request.path.endsWith('/update_order'))
-  expect(update?.body).toMatchObject({ p_description: 'Order on May 20', p_placed_at: '2026-05-20', p_amount: 135000, p_billing_cycle_id: mayCycle.id })
+  const update = mock.requests.find((request) => request.path.endsWith('/update_order_for_delivery'))
+  expect(update?.body).toMatchObject({ p_description: 'Order on May 20', p_delivery_date: '2026-05-20', p_amount: 135000 })
 })
 
 test('Admin immediately sees a new order in rows, cycle totals, sorting, and filters without reloading', async ({ page }) => {
@@ -912,7 +920,8 @@ test('Admin immediately sees a new order in rows, cycle totals, sorting, and fil
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill(createdDescription)
   await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
   await dialog.getByLabel('Số Tiền (VND)').fill('4000')
-  const postCountBeforeSave = mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/orders').length
+  await completeRequiredOrderDraft(dialog, createdDescription)
+  const createCountBeforeSave = mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot').length
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
 
   const createdRow = page.locator('.order-row').filter({ hasText: createdDescription })
@@ -923,15 +932,16 @@ test('Admin immediately sees a new order in rows, cycle totals, sorting, and fil
   await expect(paidTotal).toHaveText('500 ₫')
   await expect(unpaidTotal).toHaveText('5.000 ₫')
 
-  const postIndex = mock.requests.findIndex((request, index) => index >= 0 && request.method === 'POST' && request.path === '/rest/v1/orders')
-  expect(postIndex).toBeGreaterThanOrEqual(0)
-  expect(mock.requests.slice(postIndex + 1).some((request) => request.method === 'GET' && request.path === '/rest/v1/orders')).toBe(true)
-  expect(mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/orders')).toHaveLength(postCountBeforeSave + 1)
-  expect(mock.requests.find((request) => request.method === 'POST' && request.path === '/rest/v1/orders')?.body).toMatchObject({
-    description: createdDescription,
-    placed_at: '2026-05-19',
-    amount: 4000,
-    billing_cycle_id: mayCycle.id,
+  const createIndex = mock.requests.findIndex((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot')
+  expect(createIndex).toBeGreaterThanOrEqual(0)
+  expect(mock.requests.slice(createIndex + 1).some((request) => request.method === 'GET' && request.path === '/rest/v1/orders')).toBe(true)
+  expect(mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot')).toHaveLength(createCountBeforeSave + 1)
+  expect(mock.requests.find((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot')?.body).toMatchObject({
+    p_description: createdDescription,
+    p_delivery_date: '2026-05-19',
+    p_amount: 4000,
+    p_delivery_confirmed: true,
+    p_item_snapshot: { schemaVersion: 2, items: [{ name: createdDescription, quantity: 1 }] },
   })
 
   await expect(search).toHaveValue('')
@@ -955,6 +965,7 @@ test('Admin sees an accessible failure toast and no false success when an order 
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill(failedDescription)
   await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
   await dialog.getByLabel('Số Tiền (VND)').fill('4000')
+  await completeRequiredOrderDraft(dialog, failedDescription)
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
 
   await expect(page.locator('.order-row').filter({ hasText: failedDescription })).toHaveCount(0)
@@ -975,9 +986,11 @@ test('Admin order save failure while creating its cycle does not submit an orpha
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill(failedDescription)
   await dialog.getByLabel('Ngày Giao').fill('2026-05-19')
   await dialog.getByLabel('Số Tiền (VND)').fill('4000')
+  await completeRequiredOrderDraft(dialog, failedDescription)
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
 
   await expect(page.locator('.order-row').filter({ hasText: failedDescription })).toHaveCount(0)
+  expect(mock.requests.filter((request) => request.method === 'POST' && request.path === '/rest/v1/rpc/create_order_with_snapshot')).toHaveLength(1)
   expect(mock.requests.some((request) => request.method === 'POST' && request.path === '/rest/v1/orders')).toBe(false)
   expect(mock.orders).toHaveLength(0)
   await expect(dialog).toBeHidden({ timeout: 20_000 })
@@ -1021,11 +1034,14 @@ test('Orders table puts selection first, shows cycle after amount, and marks req
 
   await page.getByRole('button', { name: 'Thêm Đơn Hàng' }).click()
   const createDialog = page.getByRole('dialog', { name: 'Thêm Đơn Hàng' })
-  await expect(createDialog.locator('.required-marker')).toHaveCount(3)
+  await expect(createDialog.locator('.required-marker')).toHaveCount(4)
   const createTitles = createDialog.locator('.label-title')
   await expect(createTitles).toHaveCount(3)
   for (let index = 0; index < 3; index += 1) await expectRequiredMarkerInline(createTitles.nth(index))
+  await expect(createDialog.locator('.order-items-heading .required-marker')).toHaveCount(1)
   for (const label of ['Mô Tả Đơn Hàng', 'Ngày Giao', 'Số Tiền (VND)']) await expect(createDialog.getByLabel(label)).toHaveAttribute('required', '')
+  await expect(createDialog.getByLabel('Tên sản phẩm 1')).toHaveAttribute('required', '')
+  await expect(createDialog.getByLabel('Số lượng sản phẩm 1')).toHaveAttribute('required', '')
   await expect(createDialog.getByLabel('Đơn Hàng Shopee (Không Bắt Buộc)')).not.toHaveAttribute('required', '')
   await createDialog.getByRole('button', { name: 'Đóng' }).click()
 
@@ -1168,6 +1184,7 @@ test('reducing motion keeps an open filter and its content usable, then saves fr
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill('Saved with reduced motion')
   await dialog.getByLabel('Ngày Giao').fill('2026-05-05')
   await dialog.getByLabel('Số Tiền (VND)').fill('2500')
+  await completeRequiredOrderDraft(dialog, 'Saved with reduced motion')
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
   await expect(page.locator('.order-row').filter({ hasText: 'Saved with reduced motion' })).toBeVisible()
 })
@@ -1570,7 +1587,7 @@ test('Paid orders cannot be selected again; historical partial allocations stay 
   await dialog.getByLabel('Mô Tả Đơn Hàng').fill('Historical allocation description corrected')
   await dialog.getByRole('button', { name: 'Lưu Đơn Hàng' }).click()
   await expect(page.locator('.order-row').filter({ hasText: 'Historical allocation description corrected' })).toContainText('9.000 ₫')
-  const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_order')
+  const update = mock.requests.find((request) => request.path === '/rest/v1/rpc/update_order_for_delivery')
   expect(update?.body.p_notes).toBe('Preserve this order note')
   expect(mock.orders.find((order) => order.id === historicalAllocationOrder.id)?.notes).toBe('Preserve this order note')
   expect(mock.requests.some((request) => request.path === '/rest/v1/rpc/record_order_payment')).toBe(false)
