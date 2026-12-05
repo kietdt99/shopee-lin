@@ -272,7 +272,7 @@ These Playwright cases intercept Supabase Auth, PostgREST, RPC, and Storage. The
 
 ### Production UI Smoke — read-only synthetic session
 
-- Workflow: `Production UI Smoke` runs after the scheduled `E2E Daily` full suite completes, waits one hour, then runs; it also runs manually and immediately after a successful `Deploy release` workflow on a `release/v*` branch. The daily UI smoke runs even if the full E2E concludes with failures, because it independently checks the currently deployed site.
+- Workflow: `Production UI Smoke` runs daily at **01:05 Asia/Ho_Chi_Minh** (one hour after the 00:05 daily E2E start), manually, and immediately after a successful `Deploy release` workflow on a `release/v*` branch. The fixed schedule avoids holding a hosted runner for an hour; the UI smoke runs regardless of E2E outcome because it independently checks the currently deployed site.
 - Target: the deployed GitHub Pages URL. The UI shell/assets load from Pages; Supabase Auth/PostgREST/Storage calls are intercepted and answered by the Playwright synthetic fixture. No production user credentials are used.
 - Network safety: the browser context blocks every origin except GitHub Pages. The configured Supabase origin is intercepted by the synthetic route; the test asserts no REST, Functions, or Storage write request occurred and no seeded synthetic row was added.
 - Interactions: desktop and emulated 390 px mobile load/title/overflow; Admin synthetic sign-in; view, status-filter, search, sort orders; open and fill the Add Order dialog, then close it without pressing **Lưu Đơn Hàng**.
