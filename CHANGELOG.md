@@ -19,7 +19,7 @@
 ### Added
 
 - Add delivery-confirmed Shopee order entry with local screenshot OCR as the primary assisted-entry path, editable review-before-save fields, structured product snapshots, and retry-safe create behavior. The Shopee URL is optional reference metadata only; no automatic link access or extraction is performed. Buyer-order integration is deferred and does not block this candidate.
-- Add Admin New Report preview using current Shopee cycle balances and outstanding installment plans. Intended recipient controls are Admin and Viewer role toggles, both on by default in every environment, with confirmation listing selected roles and no arbitrary email-address entry. The sample popup awaits customer review; the current confirmation explicitly says no email is sent, and no delivery provider or live sending is configured.
+- Add Admin New Report preview using current Shopee cycle balances and outstanding installment plans. Intended recipient controls are Admin and Viewer role toggles, both on by default in every environment, with confirmation listing selected roles and no arbitrary email-address entry. The customer approved the confirmation popup mockup; its UI implementation is recorded in `f4c6999` and focused E2E is pending/re-running. The current confirmation explicitly says no email is sent, and no delivery provider or live sending is configured.
 
 ### Quality
 
