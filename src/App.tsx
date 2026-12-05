@@ -850,15 +850,10 @@ function ViewerAccountControl({ profile, onEdit, onSignOut }: { profile: Profile
 }
 
 function ViewerNavigation({ tab, onNavigate }: { tab: Tab; onNavigate: (tab: Tab) => void }) {
-  return <nav className="tabs viewer-tabs" aria-label="Điều hướng">
+  return <nav className="tabs viewer-tabs" aria-label="Điều hướng chính">
     <TabButton active={tab === 'overview'} onClick={() => onNavigate('overview')} icon={<ReceiptText size={18} />} label="Tổng Quan" />
-    <details className="viewer-detail-navigation" open={tab !== 'overview'}>
-      <summary><span>Xem chi tiết</span><ChevronDown size={16} aria-hidden="true" /></summary>
-      <div className="viewer-detail-links">
-        <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
-        <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
-      </div>
-    </details>
+    <TabButton active={tab === 'orders'} onClick={() => onNavigate('orders')} icon={<Package size={18} />} label="Đơn Hàng" />
+    <TabButton active={tab === 'installments'} onClick={() => onNavigate('installments')} icon={<CreditCard size={18} />} label="Trả Góp" />
   </nav>
 }
 
